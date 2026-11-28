@@ -15,6 +15,10 @@ import io
 
 import cpy
 import calibration
+from PIL import Image
+
+# shorthand for the calibration module, used by the Phase 2 tests
+cal = calibration
 
 
 def _gradient(width=40, height=24):
@@ -259,3 +263,104 @@ class TestCalibrationRoutes:
         colors = _unique_colors(np.array(out))
         assert colors <= _palette_set(_PALETTE_B), "calibrated render must use the measured palette"
         assert not (colors <= _palette_set(_PALETTE_A))
+
+
+    def test_calibrated_method_builds_table(self, flask_client, app_module, cal_home, monkeypatch):
+        """FR-039 wiring: a calibrated dither method with a stored measurement builds the table."""
+        def _stub(method, palette, dot_gain, table_params):
+            return np.full((3, 3, 3, 3), 128, dtype=np.uint8)
+        monkeypatch.setattr('calibration.build_table', _stub)
+        cal.save({'on': False, 'palette': [list(c) for c in _PALETTE_B], 'dot_gain': 0.13})
+        app_module.dithering_method = 'calibrated_floyd'
+        app_module.current_config.setdefault('calibration', {'on': False, 'table_params': dict(calibration.NEUTRAL_TABLE)})
+        app_module.current_config['calibration']['on'] = True
+        app_module._refresh_calibration_state()
+        assert app_module.active_palette is not None
+        assert app_module.active_table is not None and app_module.active_table.shape == (3, 3, 3, 3)
+
+    def test_non_calibrated_method_has_no_table(self, flask_client, app_module, cal_home, monkeypatch):
+        monkeypatch.setattr('calibration.build_table', lambda *a, **k: np.zeros((3, 3, 3, 3), dtype=np.uint8))
+        cal.save({'on': False, 'palette': [list(c) for c in _PALETTE_B], 'dot_gain': 0.13})
+        app_module.dithering_method = 'atkinson'
+        app_module.current_config.setdefault('calibration', {'on': False, 'table_params': dict(calibration.NEUTRAL_TABLE)})
+        app_module.current_config['calibration']['on'] = True
+        app_module._refresh_calibration_state()
+        assert app_module.active_palette is not None
+        assert app_module.active_table is None, "a non-calibrated method must not build a table"
+
+    def test_calibrated_method_without_measurement_degrades(self, flask_client, app_module, cal_home, monkeypatch):
+        monkeypatch.setattr('calibration.build_table', lambda *a, **k: np.zeros((3, 3, 3, 3), dtype=np.uint8))
+        app_module.dithering_method = 'calibrated_floyd'
+        app_module.current_config.setdefault('calibration', {'on': False, 'table_params': dict(calibration.NEUTRAL_TABLE)})
+        app_module.current_config['calibration']['on'] = False  # no switch -> no palette -> no table
+        app_module._refresh_calibration_state()
+        assert app_module.active_palette is None
+        assert app_module.active_table is None
+
+    def test_table_cache_is_keyed_by_settings(self, flask_client, app_module, cal_home, monkeypatch):
+        """Different table settings produce distinct cache entries (not silently reusing a stale one)."""
+        calls = {'n': 0}
+        def _stub(method, palette, dot_gain, table_params):
+            calls['n'] += 1
+            return np.full((3, 3, 3, 3), int(calls['n']), dtype=np.uint8)
+        monkeypatch.setattr('calibration.build_table', _stub)
+        cal.save({'on': False, 'palette': [list(c) for c in _PALETTE_B], 'dot_gain': 0.13})
+        app_module.dithering_method = 'calibrated_floyd'
+        app_module.current_config.setdefault('calibration', {'on': False, 'table_params': dict(calibration.NEUTRAL_TABLE)})
+        app_module.current_config['calibration']['on'] = True
+        app_module.current_config['calibration']['table_params'] = dict(calibration.NEUTRAL_TABLE)
+        app_module._refresh_calibration_state()
+        first = app_module.active_table.max()
+        app_module.current_config['calibration']['table_params'] = dict(calibration.NEUTRAL_TABLE, strength=0.5)
+        app_module._refresh_calibration_state()
+        assert app_module.active_table.max() != first, "changing a setting must build a fresh table"
+        assert len(app_module.table_cache) == 2
+
+
+class TestPhase2:
+    """FR-039: the correction table (NumPy port), its build cost, the pre-correction, and the
+    dot-gain estimate. Table builds use a small grid for speed except one full grid=17 build that
+    exercises the public path (and doubles as the PER-004 cold-build timing analysis)."""
+
+    def test_table_shape_and_range_small(self, cal_home):
+        tab = cal._build_table('floyd-steinberg', _PALETTE_B, 0.13, 1.0, 0.0, 0.0, 1.0, grid=7, patch=16, crop=3, iters=4)
+        assert tab.shape == (7, 7, 7, 3)
+        assert int(tab.min()) >= 0 and int(tab.max()) <= 255
+
+    def test_table_differs_by_ditherer(self, cal_home):
+        a = cal._build_table('floyd-steinberg', _PALETTE_B, 0.13, 1.0, 0.0, 0.0, 1.0, grid=7, patch=16, crop=3, iters=4)
+        b = cal._build_table('atkinson', _PALETTE_B, 0.13, 1.0, 0.0, 0.0, 1.0, grid=7, patch=16, crop=3, iters=4)
+        assert not np.array_equal(a, b), "the two ditherers' correction tables must differ"
+
+    def test_build_table_full_grid_and_neutral(self, cal_home):
+        """The public build_table uses the full 17 grid + neutral defaults; valid output, sane cost."""
+        import time
+        t0 = time.time()
+        tab = cal.build_table('floyd-steinberg', _PALETTE_B, 0.13, {})
+        elapsed = time.time() - t0
+        assert tab.shape == (17, 17, 17, 3)
+        assert int(tab.max()) <= 255
+        # PER-004 (analysis): the cold build must stay comfortably under the tolerated 15 s.
+        assert elapsed < 15.0
+
+    def test_correct_image_noop_at_zero(self, cal_home):
+        tab = cal._build_table('floyd-steinberg', _PALETTE_B, 0.13, 1.0, 0.0, 0.0, 1.0, grid=7, patch=16, crop=3, iters=4)
+        img = np.full((12, 12, 3), 128, dtype=np.uint8)
+        assert bool((cal.correct_image(img, tab, 0.0) == img).all()), "strength 0 must be a no-op"
+
+    def test_correct_image_changes_and_stays_bounded(self, cal_home):
+        tab = cal._build_table('floyd-steinberg', _PALETTE_B, 0.13, 1.0, 0.0, 0.0, 1.0, grid=7, patch=16, crop=3, iters=4)
+        img = np.random.RandomState(7).randint(0, 256, (12, 12, 3)).astype(np.uint8)
+        out = cal.correct_image(img, tab, 1.0)
+        assert out.dtype == np.uint8 and out.shape == img.shape
+        assert int(out.min()) >= 0 and int(out.max()) <= 255
+        assert bool((out != img).any()), "a non-trivial table must change the image"
+
+    def test_dot_gain_clamped_and_fallback(self):
+        # a solid (non-checker) region is rejected -> falls back to the default
+        solid = Image.new('RGB', (cal.CARD_W, cal.CARD_H), (128, 128, 128))
+        assert cal._estimate_dot_gain([solid]) == cal.DEFAULT_DOT_GAIN
+        # a real card's checkers give a clamped, finite estimate
+        card = cal.calibration_card(_PALETTE_B)
+        g = cal._estimate_dot_gain([card, card, card])
+        assert 0.05 <= g <= 0.25

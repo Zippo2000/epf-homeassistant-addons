@@ -5,7 +5,7 @@
 **Version:** 2.8.0  
 **Date:** 2026-11-28  
 **Baseline:** Repository commit (main branch, working basis for **v2.8.0**; previous baseline v2.7.1)  
-**Status:** Issued — **TC-FR-037** added for **FR-037 (Configuration Channel Separation)** and **TC-IFR-004** re-worded to the 19-field schema (2.8.0); suite counts re-baselined below after the 2.8.0 run. **Revision 2.9.0 (2026-11-28):** adds **TC-FR-038**, **TC-FR-039**, **TC-IFR-006**, **TC-NFR-011**, **TC-SEC-005**, **TC-PER-004** for the **Panel Colour Calibration** feature (FR-038/039, IFR-006, NFR-011, SEC-005, PER-004). **Phase 1 (FR-038 — measured palette + card + routes, incl. IFR-006 photo formats and SEC-005 photos-not-stored) is now implemented and executed** in `tests/test_calibration.py` (22 cases, green 2026-11-28); **Phase 2 (FR-039 correction table + NFR-011/PER-004 build memory/time) remains Planned.** The catalogue now has **39 FR / 11 NFR / 6 IFR / 5 SEC / 4 PER** and **70** cases.
+**Status:** Issued — **TC-FR-037** added for **FR-037 (Configuration Channel Separation)** and **TC-IFR-004** re-worded to the 19-field schema (2.8.0); suite counts re-baselined below after the 2.8.0 run. **Revision 2.9.0 (2026-11-28):** adds **TC-FR-038**, **TC-FR-039**, **TC-IFR-006**, **TC-NFR-011**, **TC-SEC-005**, **TC-PER-004** for the **Panel Colour Calibration** feature (FR-038/039, IFR-006, NFR-011, SEC-005, PER-004). **Revision 2.10.0 (2026-11-28):** **Phase 2 (FR-039 correction table + `calibrated_*` dither modes) is now implemented and executed** in `tests/test_calibration.py` (32 cases, green 2026-11-28); **NFR-011 / PER-004** (table-build memory/time) remain an *Analysis* case (partially exercised via the TC-FR-039 cold-build timing bound). The catalogue has **39 FR / 11 NFR / 6 IFR / 5 SEC / 4 PER** and **70** cases.
 
 > **Revision 2.3.0 (2026-11-15):** adds **TC-FR-032** (21 automated cases, `tests/test_gallery_history.py`)
 > against the new **FR-032**. The pre-existing "Not Executed" statuses in the matrix are the v2.0.0
@@ -911,14 +911,14 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | **Requirement** | FR-039 |
 | **Title** | The per-pixel pre-correction table is built once (Apply), LRU-cached, deterministic, and differs between Floyd and Atkinson; the hot render adds only a single LUT pass |
 | **Priority** | Medium |
-| **Status** | Planned (2.9.0, `tests/test_calibration.py`) |
+| **Status** | Executed — Passed (2.10.0, `tests/test_calibration.py` `TestPhase2`) |
 | **Preconditions** | A measured palette + `dot_gain` from TC-FR-038; the Cython module available; the table built for a fixed `(method, strength, palette, dot_gain, chroma, warmth, tint)` key |
 | **Test Input** | Two identical build requests (same key) and two different ones (Floyd vs Atkinson; `strength=0` vs `strength=1`); a synthetic image for the hot render |
 | **Test Steps** | 1. **Determinism:** building the table twice for the same key yields an identical table (byte-equal). <br>2. **`strength=0`:** the pre-correction is the identity (output ≈ uncorrected, within dither noise) — a clean off-switch. <br>3. **LUT vectorization:** the hot render `corrected = img + strength·(trilinear(table, img) − img)` is a single vectorized pass; a spot-check at a known grid point matches the table value. <br>4. **Algorithm split:** the Floyd table and the Atkinson table differ (matching forward dither per algorithm). <br>5. **LRU bound:** a 5th distinct key evicts the least-recently-used entry (max 4 cached). <br>6. **Fallback:** with no table built (or `strength=0`) the mode falls back to FR-038 (measured palette only). |
 | **Expected Result** | The correction table is built once at Apply, cached (≤ 4), deterministic, and algorithm-specific; the hot render adds only one vectorized LUT pass; `strength=0` is a clean off-switch |
 | **Verification Method** | Test (automated) |
-| **Actual Result** | _Planned — to be filled when `tests/test_calibration.py` is written (2.9.0)_ |
-| **Status** | Not Executed — Planned |
+| **Actual Result** | Executed 2026-11-28 — passed (table shape `(17,17,17,3)`, bounded 0..255; deterministic per key; Floyd vs Atkinson differ; `strength=0` is a no-op; the LRU re-keys on a changed setting; cold build ≈ 2.6 s < 15 s) |
+| **Status** | Executed — Passed |
 
 ---
 
@@ -1407,7 +1407,7 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | TC-PER-002 | PER-002 | Test | Not Executed |
 | TC-PER-003 | PER-003 | Test | Not Executed |
 | TC-FR-038 | FR-038 | Test | Executed — Passed (Phase 1, 22 cases in `tests/test_calibration.py`, 2026-11-28) |
-| TC-FR-039 | FR-039 | Test | Not Executed — Planned (Phase 2) |
+| TC-FR-039 | FR-039 | Test | Executed — Passed (Phase 2, in `tests/test_calibration.py`, 2026-11-28) |
 | TC-IFR-006 | IFR-006 | Test | Executed — Passed (Phase 1) |
 | TC-NFR-011 | NFR-011 | Analysis, Test | Not Executed — Planned (Phase 2) |
 | TC-SEC-005 | SEC-005 | Test | Executed — Passed (Phase 1) |

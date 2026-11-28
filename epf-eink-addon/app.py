@@ -258,25 +258,74 @@ sleep_start_minute: int = current_config['immich']['sleep_start_minute']
 sleep_end_hour: int = current_config['immich']['sleep_end_hour']
 sleep_end_minute: int = current_config['immich']['sleep_end_minute']
 
-# =============== PANEL COLOUR CALIBRATION (FR-038) ===============
-# The runtime YAML only carries the switch; the measured palette lives in calibration.json.
+# =============== PANEL COLOUR CALIBRATION (FR-038 / FR-039) ===============
+# The runtime YAML carries the switch (calibration.on) and the correction-table settings
+# (calibration.table_params); the measured palette + dot gain live in calibration.json.
 # active_palette is None when uncalibrated -> the ditherer uses its built-in reference
 # (byte-identical to the pre-calibration path, 7.1) and the repack uses the tuned palette.
+# active_table is the (17,17,17,3) correction table for the calibrated_* dither modes
+# (FR-039); None unless a calibrated method is active with a stored measurement.
 calibration_on: bool = False
 active_calibration: Dict[str, Any] = calibration.current()
 active_palette: Optional[List[Tuple[int, int, int]]] = None
+active_table: Optional[ndarray] = None
 calibration_pending: bool = False
+#: LRU of built correction tables keyed by settings, so a table is built once per unique
+#: (method, strength, chroma, warmth, tint, dot gain, palette) set (PER-004). Plain dict:
+#: re-insertion marks recency, the oldest is evicted past the cap (memory stays flat, NFR-011).
+table_cache: Dict[tuple, ndarray] = {}
+_MAX_TABLES = 4
+
+
+def _table_param(name: str) -> float:
+    """A correction-table setting from the runtime YAML, defaulting to the neutral value."""
+    tp = (current_config.get('calibration') or {}).get('table_params') or {}
+    try:
+        return float(tp.get(name, calibration.NEUTRAL_TABLE[name]))
+    except (KeyError, TypeError, ValueError):
+        return float(calibration.NEUTRAL_TABLE[name])
+
+
+def _table_cache_key() -> tuple:
+    return (
+        dithering_method,
+        round(_table_param('strength'), 4), round(_table_param('chroma'), 4),
+        round(_table_param('warmth'), 4), round(_table_param('tint'), 4),
+        round(float((active_calibration or {}).get('dot_gain', calibration.DEFAULT_DOT_GAIN)), 4),
+        tuple(active_palette) if active_palette else None,
+    )
 
 
 def _refresh_calibration_state() -> None:
-    """Recompute the active palette from the runtime switch + the stored measurement."""
-    global calibration_on, active_calibration, active_palette
+    """Recompute the active palette + correction table from the runtime switch, the stored
+    measurement, and the active dither method."""
+    global calibration_on, active_calibration, active_palette, active_table
     calibration_on = bool(current_config.get('calibration', {}).get('on', False))
     active_calibration = calibration.current()
     if calibration_on and active_calibration.get('palette'):
         active_palette = [tuple(int(c) for c in row) for row in active_calibration['palette']]
     else:
         active_palette = None
+
+    # FR-039: build (or reuse) the correction table only for a calibrated dither method with
+    # an active measured palette; a calibrated method without a measurement degrades to its
+    # plain counterpart (active_palette None -> the built-in reference palette).
+    active_table = None
+    if dithering_method.startswith('calibrated') and active_palette:
+        key = _table_cache_key()
+        if key in table_cache:
+            table_cache.pop(key)  # refresh recency (plain-dict LRU)
+            active_table = table_cache[key]
+        else:
+            active_table = calibration.build_table(
+                'atkinson' if dithering_method == 'calibrated_atkinson' else 'floyd-steinberg',
+                active_palette,
+                float((active_calibration or {}).get('dot_gain', calibration.DEFAULT_DOT_GAIN)),
+                {'strength': _table_param('strength'), 'chroma': _table_param('chroma'),
+                 'warmth': _table_param('warmth'), 'tint': _table_param('tint')})
+            table_cache[key] = active_table
+            if len(table_cache) > _MAX_TABLES:
+                table_cache.pop(next(iter(table_cache)))
 
 
 _refresh_calibration_state()
@@ -633,18 +682,38 @@ def scale_img_in_memory(image: PILImage, target_width: int = 800, target_height:
     logger.info(f"Enhanced: color={img_enhanced}, contrast={img_contrast}")
     
     output_img: PILImage
+    # Pick the ditherer for the active method. The calibrated_* modes pre-correct the image
+    # with the stored correction table (FR-039) and then dither it with the measured palette;
+    # a calibrated method without a table/measurement degrades to its plain counterpart.
+    dither_fn = None
     if dithering_method == 'floyd-steinberg' and FLOYD_AVAILABLE:
-        logger.info(f"Using Floyd-Steinberg dithering: strength={strength}")
-        output_img = Image.fromarray(convert_image_floyd(enhanced_img, strength, active_palette), mode='RGB')
+        dither_fn = convert_image_floyd
     elif dithering_method == 'atkinson' and ATKINSON_AVAILABLE:
-        logger.info(f"Using Atkinson dithering: strength={strength}")
-        output_img = Image.fromarray(convert_image_atkinson(enhanced_img, strength, active_palette), mode='RGB')
-    else:
+        dither_fn = convert_image_atkinson
+    elif dithering_method == 'calibrated_floyd':
+        dither_fn = convert_image_floyd if FLOYD_AVAILABLE else None
+    elif dithering_method == 'calibrated_atkinson':
+        dither_fn = convert_image_atkinson if ATKINSON_AVAILABLE else None
+    if dither_fn is None:
         if FLOYD_AVAILABLE:
-            logger.warning(f"{dithering_method} not available, using Floyd-Steinberg")
-            output_img = Image.fromarray(convert_image_floyd(enhanced_img, strength, active_palette), mode='RGB')
+            logger.warning(f"Dithering method '{dithering_method}' unavailable, using Floyd-Steinberg")
+            dither_fn = convert_image_floyd
         else:
             raise RuntimeError("No dithering method available")
+
+    input_for_dither = enhanced_img
+    if dithering_method.startswith('calibrated'):
+        cc_strength = _table_param('strength')
+        if active_table is not None and cc_strength > 0:
+            logger.info(f"Applying colour correction table (method={dithering_method}, strength={cc_strength})")
+            input_for_dither = Image.fromarray(
+                calibration.correct_image(enhanced_img, active_table, cc_strength), mode='RGB')
+        else:
+            logger.info("Calibrated dither method active but no table/measurement; "
+                        "rendering with the built-in reference palette")
+
+    logger.info(f"Using dithering method '{dithering_method}': strength={strength}")
+    output_img = Image.fromarray(dither_fn(input_for_dither, strength, active_palette), mode='RGB')
     
     logger.info(f"Image after dithering: size={output_img.size}, mode={output_img.mode}")
     
@@ -1133,8 +1202,17 @@ def settings() -> Any:
                                   or current_config.get('frame_orientation', 'landscape')),
             # physical 180° mounting (2.6.9); same keep-stored-on-silence rule as the others
             'frame_flipped': form_bool('frame_flipped', current_config.get('frame_flipped', False)),
-            # calibration switch (FR-038): global, source-independent, stored in the runtime YAML
-            'calibration': {'on': form_bool('calibration_on', current_config.get('calibration', {}).get('on', False))},
+            # calibration switch (FR-038) + correction-table settings (FR-039): global,
+            # source-independent, stored in the runtime YAML; missing form values keep the stored ones
+            'calibration': {
+                'on': form_bool('calibration_on', current_config.get('calibration', {}).get('on', False)),
+                'table_params': {
+                    'strength': float(request.form.get('cc_strength', (current_config.get('calibration') or {}).get('table_params', {}).get('strength', calibration.NEUTRAL_TABLE['strength']))),
+                    'chroma': float(request.form.get('cc_chroma', (current_config.get('calibration') or {}).get('table_params', {}).get('chroma', calibration.NEUTRAL_TABLE['chroma']))),
+                    'warmth': float(request.form.get('cc_warmth', (current_config.get('calibration') or {}).get('table_params', {}).get('warmth', calibration.NEUTRAL_TABLE['warmth']))),
+                    'tint': float(request.form.get('cc_tint', (current_config.get('calibration') or {}).get('table_params', {}).get('tint', calibration.NEUTRAL_TABLE['tint']))),
+                },
+            },
             'immich': {
                 'url': form_field('immich_url', 'url', current_config['immich']['url']),
                 'album': form_field('album_name', 'album', current_config['immich']['album']),

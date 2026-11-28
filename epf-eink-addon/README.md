@@ -226,6 +226,11 @@ dithering thresholds move).
   and *Apply*. The result is stored in a per-panel `calibration.json` and hot-reloads.
 - **Enable:** the “Use measured palette” switch turns the measured palette on for every image
   source.
+- **Corrected rendering (Phase 2, optional):** in the *Dithering Method* list pick **Calibrated
+  Atkinson** or **Calibrated Floyd-Steinberg** to additionally apply a per-panel **colour-correction
+  table** (compensating for your panel’s dot gain and ink response). Four sliders — **Strength,
+  Chroma, Warmth, Tint** — fine-tune the correction (defaults are neutral). A calibrated method with
+  no measurement, or Strength 0, simply falls back to the plain measured-palette path.
 - **Revert:** *Reset* deletes the calibration and restores the built-in reference.
 
 ### Gallery (settings page only)

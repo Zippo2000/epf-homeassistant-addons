@@ -1,4 +1,4 @@
-# Farbkalibrierung des Panels (v2.9.0)
+# Farbkalibrierung des Panels (v2.10.0)
 
 **Ziel:** Die sechs Panel-Farben **pro Panel messen** statt sie zu raten: Der Nutzer
 fotografiert eine 3×3-Kalibrierkarte, die der Frame einmal über `/download` zeigt, und das
@@ -8,11 +8,10 @@ Beides treibt ab dann die **Dither-Entscheidung** serverseitig – **Firmware un
 `epd_colors`, Floyd/Atkinson) bleibt der **Standardweg und funktioniert weiter zu 100 %**;
 Kalibrierung ist eine **zusätzliche, opt-in** Schicht.
 
-**Status:** **Phase 1 (gemessene Palette + Karte + Routen, FR-038) ist geliefert und getestet** – **v2.9.0** (2026-11-28, `tests/test_calibration.py`, 22 Fälle grün; L0 371 passed / 12 skipped). **Phase 2 (FR-039: Korrekturtabelle + `dot_gain`-Kantenmodell + `calibrated_*`-Modi) ist offen** für ein Follow-up (2.9.x/3.0). Die
+**Status:** **Beide Phasen sind geliefert und getestet.** **Phase 1 (gemessene Palette + Karte + Routen, FR-038) = v2.9.0** (2026-11-28). **Phase 2 (FR-039: Korrekturtabelle + `dot_gain`-Kantenmodell + `calibrated_*`-Modi) = v2.10.0** (2026-11-28, `tests/test_calibration.py`, jetzt 32 Fälle grün; L0 **381 passed / 12 skipped**). Die Korrekturnorm wird per **NumPy-only Gauss-Newton** (17³-Grid) gebaut, **LRU-gecacht (≤ 4)**, der heiße Render fügt nur **einen vektorisierten LUT-Pass** (~0,08 s für 800×480) hinzu – **kein neues Cython, keine Firmware-/Wire-Änderung**, alle 5 Build-Architekturen bleiben unterstützt. Die
 ASPICE-Deliverables sind angelegt: **FR-038/FR-039** (+ IFR-006, NFR-011, SEC-005, PER-004) in
 EPF-REQ-001 und **TC-FR-038/039, TC-IFR-006, TC-NFR-011, TC-SEC-005, TC-PER-004** in EPF-TST-001
-(Phase 1 *Executed/Passed*, Phase 2 *Planned*). **Handover für die Implementierung:** §12 (Checkliste) + §13
-(Ship-Order). Quellmaterial: Upstream
+(Phase 1 *und* Phase 2 *Executed/Passed*). **Quellmaterial:** Upstream
 `jwchen119/EPF` (`epf/calibration.py`, `epf/dither.py`, `epf/imaging.py`) – dort in Numba,
 hier per **Pfad 2 (NumPy-only, `cpy.pyx` bleibt der heiße Ditherer)** portiert.
 

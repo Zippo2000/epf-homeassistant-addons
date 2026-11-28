@@ -889,6 +889,8 @@
                                 <select id="dithering_method" name="dithering_method">
                                     <option value="atkinson" {% if config['immich'].get('dithering_method', 'atkinson') == 'atkinson' %}selected{% endif %}>Atkinson (smooth)</option>
                                     <option value="floyd-steinberg" {% if config['immich'].get('dithering_method', 'atkinson') == 'floyd-steinberg' %}selected{% endif %}>Floyd-Steinberg (detailed)</option>
+                                    <option value="calibrated_atkinson" {% if config['immich'].get('dithering_method', 'atkinson') == 'calibrated_atkinson' %}selected{% endif %}>Calibrated Atkinson (panel-corrected)</option>
+                                    <option value="calibrated_floyd" {% if config['immich'].get('dithering_method', 'atkinson') == 'calibrated_floyd' %}selected{% endif %}>Calibrated Floyd-Steinberg (panel-corrected)</option>
                                 </select>
                             </div>
                         </div>
@@ -907,7 +909,30 @@
                                     <option value="enabled" {% if config.get('calibration', {}).get('on', False) %}selected{% endif %}>Enabled (render toward the measured panel palette)</option>
                                     <option value="disabled" {% if not config.get('calibration', {}).get('on', False) %}selected{% endif %}>Disabled (use the built-in reference)</option>
                                 </select>
-                                <p class="small-text">Global setting — applies to every image source. Measure your panel once, then enable.</p>
+                                <p class="small-text">Global setting — applies to every image source. Measure your panel once, then enable. Pick a “Calibrated …” dithering method above to also apply the correction table.</p>
+                            </div>
+                            <div class="form-group">
+                                <label>Correction fine-tuning <span class="small-text">(applies to the calibrated dithering methods)</span></label>
+                                <div class="slider-row">
+                                    <label for="cc_strength">Strength</label>
+                                    <input type="range" id="cc_strength" name="cc_strength" min="0" max="2" step="0.05" value="{{ config.get('calibration', {}).get('table_params', {}).get('strength', 1.0) }}" oninput="document.getElementById('cc_strengthValue').textContent=this.value;">
+                                    <span id="cc_strengthValue">{{ config.get('calibration', {}).get('table_params', {}).get('strength', 1.0) }}</span>
+                                </div>
+                                <div class="slider-row">
+                                    <label for="cc_chroma">Chroma</label>
+                                    <input type="range" id="cc_chroma" name="cc_chroma" min="0" max="2" step="0.05" value="{{ config.get('calibration', {}).get('table_params', {}).get('chroma', 1.0) }}" oninput="document.getElementById('cc_chromaValue').textContent=this.value;">
+                                    <span id="cc_chromaValue">{{ config.get('calibration', {}).get('table_params', {}).get('chroma', 1.0) }}</span>
+                                </div>
+                                <div class="slider-row">
+                                    <label for="cc_warmth">Warmth</label>
+                                    <input type="range" id="cc_warmth" name="cc_warmth" min="-40" max="40" step="1" value="{{ config.get('calibration', {}).get('table_params', {}).get('warmth', 0) }}" oninput="document.getElementById('cc_warmthValue').textContent=this.value;">
+                                    <span id="cc_warmthValue">{{ config.get('calibration', {}).get('table_params', {}).get('warmth', 0) }}</span>
+                                </div>
+                                <div class="slider-row">
+                                    <label for="cc_tint">Tint</label>
+                                    <input type="range" id="cc_tint" name="cc_tint" min="-40" max="40" step="1" value="{{ config.get('calibration', {}).get('table_params', {}).get('tint', 0) }}" oninput="document.getElementById('cc_tintValue').textContent=this.value;">
+                                    <span id="cc_tintValue">{{ config.get('calibration', {}).get('table_params', {}).get('tint', 0) }}</span>
+                                </div>
                             </div>
                             <div class="form-group">
                                 <div class="calibration-actions">

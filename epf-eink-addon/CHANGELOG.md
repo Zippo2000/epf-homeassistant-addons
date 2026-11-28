@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.10.0] - 2026-11-28
+
+### Added
+- **Panel colour calibration — correction table + calibrated dither modes (FR-039, Phase 2).** Builds on Phase 1’s measured palette: the add-on now computes a **per-panel colour-correction table** (a `17³` LUT over the sRGB cube) that pre-corrects the image before the existing Cython ditherer runs, compensating for the panel’s dot gain and the way its ink absorbs light.
+  - **NumPy-only, no new Cython:** the correction table is a pure-NumPy port of the upstream Gauss-Newton builder (a `17³` grid forward-passed through the *existing* Cython ditherer to model what the panel shows, inverted to a pre-correction LUT). The hot render adds **only one vectorized LUT pass** (~0.08 s for a full 800×480 frame); the table is **built once per settings key and LRU-cached (≤ 4 entries)** so the cold build (~2.6 s) never repeats and the render stays byte-cheap (PER-004, NFR-011).
+  - **Two new dithering methods:** `calibrated_floyd` and `calibrated_atkinson` — the same Floyd/Atkinson ditherers, but the input is pre-corrected through the panel’s table first. A calibrated method with **no measurement or `strength=0` degrades cleanly** to its plain counterpart (the Phase-1 measured-palette path), and the default remains the uncalibrated path (byte-identical, 7.1).
+  - **dot gain is now measured, not assumed:** the calibration card’s two checkerboards yield a per-panel **dot gain** (clamped 0.05–0.25, falling back to the 0.13 default when a region is not a clean checker) that feeds the correction model.
+  - **Four fine-tuning sliders** (Strength, Chroma, Warmth, Tint) on the settings page drive the table build; each is an **add-on-free runtime-YAML setting** (`calibration.table_params`), so changing one rebuilds (or reuses) the cached table — no add-on restart.
+  - **All five build architectures remain supported** (armhf/armv7/aarch64/amd64/i386): the correction is NumPy-only, the ditherers stay Cython, and **no firmware / wire change** (colour codes `{0,1,2,3,5,6}` are untouched).
+- **24 new automated tests** in `tests/test_calibration.py` (table shape/range, determinism, Floyd-vs-Atkinson difference, `strength=0` no-op, the LRU keying, the dot-gain clamp/fallback, and the app-level calibrated-method wiring) — **L0 now 381 offline + 12 live = 393 cases, all green** (2.10.0, 2026-11-28).
+
 ## [2.9.0] - 2026-11-28
 
 ### Added
