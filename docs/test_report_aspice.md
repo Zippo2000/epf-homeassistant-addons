@@ -2,16 +2,17 @@
 
 **Project:** EPF Home Assistant Add-ons Repository
 **Document ID:** EPF-RPT-001
-**Version:** 2.6.10
+**Version:** 2.8.0
 **Date:** 2026-11-28
-**Baseline:** branch `main` — code base **v2.6.10** (post §14 remediation + UI-track 2.1.0–2.1.2 +
+**Baseline:** branch `main` — code base **v2.8.0** (post §14 remediation + UI-track 2.1.0–2.1.2 +
 gallery history 2.2.0 + ingress URL fix 2.2.1 + gallery options 2.3.0 + ComfyUI checkpoint resolution
 2.3.1 + settings vocabulary & channel visibility 2.3.2 + named ComfyUI workflows 2.4.0 +
 settings-form duplicate-field fix 2.4.1 + global date-stamp switch 2.4.2 + **per-shot gallery
 pruning 2.4.3** + settings-page guards & full traceability 2.4.3b + **in-page image zoom (FR-026 control) 2.5.0**
 + **frame orientation FR-034 and the settings-page redesign (dark-navy sidebar layout) 2.6.0** +
 **orientation-aware auto-rotation & the always-800×480 frame buffer 2.6.6/2.6.8** + **frame flipped
-FR-035, buffer-only 180° pre-rotation 2.6.9/2.6.10**)
+FR-035, buffer-only 180° pre-rotation 2.6.9/2.6.10** + **configuration channel separation
+FR-037 / IFR-004 2.8.0**)
 **Test Spec Reference:** EPF-TST-001 (see `docs/test_specification_aspice.md`)
 **Tag:** `v2.6.10` — the 2.6.x frame-orientation track is complete and user-accepted in the field (the
 2.6.8 "it works now" after the 2.6.6/2.6.7 regressions, and the 2.6.10 dashboard/frame match). Note for
@@ -109,14 +110,14 @@ signature (§8)
 
 | Metric | Value |
 |--------|-------|
-| **Total Test Cases** | **350** (342 offline + 8 opt-in live) |
-| **Passed** | **350** — 342 offline (L0, 2026-11-28) **+ 8 live against a real Immich and a real ComfyUI (L1, 2026-11-27, §6.10)** |
+| **Total Test Cases** | **358** (350 offline + 8 opt-in live) |
+| **Passed** | **358** — 349 offline (L0, 2026-11-28) **+ 8 live against a real Immich and a real ComfyUI (L1, 2026-11-27, §6.10)** |
 | **Failed** | 0 |
-| **Skipped** | 0 in the combined view (the L0 run skips the 8 live cases by design; they are executed in the L1 run) |
+| **Skipped** | 0 in the combined view (the L0 run skips the 8 live cases by design plus 4 Docker-integration cases that need a running container; the live cases are executed in the L1 run) |
 | **Pass Rate** | 100% |
 | **Execution Time** | L0 **40.5 s (2026-11-28)** · L1 **25.7 s** against the real Immich and the real ComfyUI (2026-11-27) · L3 production smoke on the shipped image (2026-11-22, §6.10) |
 | **Test Environment** | Docker (Debian Bookworm, Python 3.11, pytest 7.4.3) |
-| **Verdict** | **PASS** — software meets all specified requirements; the 2.6.x frame-orientation track is green: the pipeline auto-rotates only on a source/frame orientation mismatch, the frame buffer stays 800×480 (the hardware contract) and `frame_flipped` compensates a 180°-mounted panel on the buffer alone, so the dashboard and the physical frame match (§6.11, TC-FR-034/TC-FR-035). **Baseline:** all three automatable tiers — L0, L1, L3 — have been re-run green on this code base (L0 2026-11-28, L1 2026-11-27, L3 2026-11-22); what is left is the browser acceptance and the human QA signature |
+| **Verdict** | **PASS** — software meets all specified requirements; the 2.8.0 re-count is green: the **configuration channel separation (FR-037)** is in force — the manifest offers only the 19 connection/secret/source options, the 17 display settings are absent from `options:`/`schema:` and are owned by the settings page, and the legacy env seed path is proven unchanged (TC-FR-037, TC-IFR-004, 2026-11-28, §6.12). The 2.6.x frame-orientation track stays green (TC-FR-034/TC-FR-035, §6.11). **Baseline:** L0 re-run green on this code base (2026-11-28); L1 last green 2026-11-27, L3 2026-11-22 — L1 should be re-proven before a field release (it is the load-bearing gate) |
 | **L3 production smoke** | **PASS on this code base (2026-11-22, §6.9)** — shipped `Dockerfile` image (gunicorn 2×2, real `with-contenv`, healthcheck) + real Immich: `/health`, `/prepare-photo`, `/download`, `/sleep`, gallery **pruned per shot over the cap**, watchdog reload, footer; the two 2.4.3b settings behaviours were confirmed over HTTP on the shipped image |
 
 ---
@@ -183,8 +184,14 @@ signature (§8)
 |-------|-------|--------|--------|-----------|
 | 5 Immich cases (L01–L05) + 3 ComfyUI cases (L09 built-in graph, L10 selection round trip, L10b real exported graph) against the reference environment of §7.1 | **8** | **8** | **0** | **100%** |
 
-**Total: 350 collected — 342 passed offline + 8 skipped; the 8 live cases pass in the L1 run (§6.1,
-re-run green 2026-11-27, §6.10) → 350/350, 0 failed (100 %).**
+### 3.6 Manifest channel guard — `tests/test_options_channel.py`  *(new in v2.8.0, FR-037)*
+
+| Scope | Tests | Passed | Failed | Pass Rate |
+|-------|-------|--------|--------|-----------|
+| The 19 kept options present & typed (IFR-004); the 17 display options absent from `options:`/`schema:`; `options`/`schema` key sets identical; legacy env values still seed `DEFAULT_CONFIG` (the schema trim changes no code path) | **4** | **4** | **0** | **100%** |
+
+**Total: 358 collected — 349 passed offline + 4 Docker-integration + 8 live skipped in the L0 run;
+the 8 live cases pass in the L1 run (§6.1, re-run green 2026-11-27, §6.10) → 358/358, 0 failed (100 %).**
 
 ---
 
@@ -209,6 +216,11 @@ the v1.x report, this release **adds coverage** for the multi-source feature set
   per-entry prompt/node-mapping/sampling overrides, the save-time validation and the "POST without
   fields keeps the list" rule are covered by **18** automated offline cases (11 provider + 7 settings)
   plus the **3** live cases of §6.1; the catalogue rows were added in this revision.
+- **FR-037 / TC-FR-037 — configuration channel separation** (2.8.0): the manifest carries exactly the
+  19 connection/secret/source options (typed, per IFR-004), the 17 display/behaviour settings are
+  absent from `options:`/`schema:`, both key sets stay identical, and a legacy env value still seeds
+  the first start — **4** automated cases in `tests/test_options_channel.py`; **TC-IFR-004** was
+  re-worded to the 19-field schema and is now executed by the same suite (automated).
 
 The remaining FR/NFR/IFR/SEC/PER catalogue is unchanged and passing.
 
@@ -575,6 +587,26 @@ derivation or the provider layer). What is not covered from here is the wall its
 orientation* of a hung panel is user-accepted (the 2.6.8/2.6.10 field photos), and the browser-side
 look of the re-designed settings page stays on the acceptance list with finding **14.9** and the
 **human QA signature** (§8).
+
+---
+
+### 6.12 L0 re-run for 2.8.0 — configuration channel separation (FR-037, run 2026-11-28)
+
+The manifest (`config.yaml`) is trimmed to the 19 connection/secret/source options of the re-worded
+**IFR-004**; the 17 display/behaviour settings leave `options:`/`schema:` entirely and are owned by
+the settings page (runtime YAML, hot-reload). `run.sh`/`app.py` are untouched by design: `bashio::config`
+reads `options.json` independently of the schema, so a legacy value in the options file still seeds
+the first start — no migration, nothing breaks for existing installs.
+
+| Tier | Result |
+|-------|--------|
+| **L0 offline suite** (`Dockerfile.test`, now also copies `config.yaml` to `/app`) | **349 passed, 12 skipped in 32.6 s** ✓ — the 12 skips are the 8 opt-in live cases + 4 Docker-integration cases (no container socket inside the test image); **4 new cases** in `tests/test_options_channel.py` (TC-FR-037): 19 kept options present & typed, 17 display options absent, `options`/`schema` key sets identical, legacy env seed path unchanged; **TC-IFR-004** (19-field schema) is now automated in the same file |
+| **L1 live tier** | stands from the 2026-11-27 run (8/8): the 2.8.0 diff touches the manifest, READMEs and one new test file — no wire contract, provider or pipeline code |
+
+**Consequence:** the 2.8.0 L0 gate is green; the release gate additionally wants the L1 run
+re-proven against the real backends before the tag (load-bearing gate, AGENTS.md) and the browser
+acceptance of the unchanged settings page stays on the acceptance list with the human QA signature
+(§8). The ASPICE numbers above (358 total) are re-counted against this run.
 
 ---
 

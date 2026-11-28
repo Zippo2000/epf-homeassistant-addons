@@ -2,10 +2,10 @@
 
 **Project:** EPF Home Assistant Add-ons Repository  
 **Document ID:** EPF-TST-001  
-**Version:** 2.6.10  
+**Version:** 2.8.0  
 **Date:** 2026-11-28  
-**Baseline:** Repository commit (main branch, working basis for **v2.6.10**; previous baseline v2.6.0)  
-**Status:** Issued — **TC-FR-034** re-worded for the 2.6.6/2.6.8 semantics (orientation-aware auto-rotation, marker-pixel cases, the always-800×480 buffer guard), **TC-FR-035** added for **FR-035 (Frame Flipped)**, **TC-FR-036** added for **FR-036 (Header Pills Only – redundant dashboard view cards removed)**; the suite is **342 offline + 8 live = 350** cases
+**Baseline:** Repository commit (main branch, working basis for **v2.8.0**; previous baseline v2.7.1)  
+**Status:** Issued — **TC-FR-037** added for **FR-037 (Configuration Channel Separation)** and **TC-IFR-004** re-worded to the 19-field schema (2.8.0); suite counts re-baselined below after the 2.8.0 run
 
 > **Revision 2.3.0 (2026-11-15):** adds **TC-FR-032** (21 automated cases, `tests/test_gallery_history.py`)
 > against the new **FR-032**. The pre-existing "Not Executed" statuses in the matrix are the v2.0.0
@@ -870,6 +870,22 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | **Test Steps** | **Offline (structural):** 1. Fetch the settings page HTML.<br>2. Assert the six removed View-card IDs (`healthText2`, `healthTime2`, `batteryPercentage`, `batteryVoltage`, `photoStatus`, `photoStatusTime`) do NOT appear as `id="…"` attributes in the HTML.<br>3. Assert the `generationInfo` card is present with `class="status-card hidden"`. |
 | **Docker integration** | `tests/test_docker_integration.py::TestDockerStatusCards` – starts the real container, polls the live endpoints, and asserts the served HTML does NOT contain any of the six removed IDs |
 
+#### TC-FR-037: Configuration Channel Separation – Manifest Carries Connection Options Only (FR-037)
+
+| Attribute | Value |
+|-----------|-------|
+| **Test Case ID** | TC-FR-037 |
+| **Requirement** | FR-037 |
+| **Title** | The manifest defines only connection/secret/source options (19 fields); the 17 display/behaviour settings are owned by the settings page; the env/seed path is unaffected by the schema trim |
+| **Priority** | High |
+| **Preconditions** | SUT imported with an isolated filesystem (`tmp_path`) and the standard test env; the repository manifest `epf-eink-addon/config.yaml` readable |
+| **Test Input** | The manifest YAML; the test environment with legacy seed values set (`ROTATION_ANGLE=90`, `FRAME_ORIENTATION=portrait`, `SLEEP_START_HOUR=22`, `GALLERY_MAX_COUNT=42`) |
+| **Test Steps** | **Automated (`tests/test_options_channel.py`):** 1. Load the manifest and assert the **19 kept options** are present in both `options:` and `schema:` with the specified types (`image_source`/`log_level` list, `comfyui_width`/`comfyui_height`/`comfyui_max_generations`/`comfyui_seed` int, the rest str).<br>2. Assert the **17 display options** are absent from both `options:` and `schema:` (regression guard).<br>3. Assert `set(options keys) == set(schema keys)` (manifest invariant).<br>4. With the four legacy env values set (none of them in the schema any more), freshly import the app module and assert `DEFAULT_CONFIG` is seeded from them (`rotation=90`, `frame_orientation=portrait`, `sleep_start_hour=22`, `gallery.max_count=42`) — a field that survives in `options.json` keeps its first-start seeding effect although it is no longer an add-on option. |
+| **Expected Result** | The manifest carries exactly the 19 connection/secret/source options (typed, in `options:` and `schema:`); the 17 display settings are absent from both; the key sets are identical; the four legacy env values are still seeded into `DEFAULT_CONFIG` (the schema trim does not change the seed path) |
+| **Verification Method** | Test (automated) |
+| **Actual Result** | 4/4 passed (2026-11-28): the 19 kept options are present in `options:`/`schema:` with the IFR-004 types; the 17 display options are absent from both; the key sets are identical; `ROTATION_ANGLE=90`, `FRAME_ORIENTATION=portrait`, `SLEEP_START_HOUR=22`, `GALLERY_MAX_COUNT=42` all seed a fresh `DEFAULT_CONFIG` although none of the four is an add-on option any more |
+| **Status** | Executed — Passed |
+
 ---
 
 ### 3.2 Non-Functional Requirements Test Cases
@@ -1064,9 +1080,9 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | **Priority** | High |
 | **Preconditions** | config.yaml available |
 | **Test Input** | config.yaml inspection |
-| **Test Steps** | 1. Inspect config.yaml schema<br>2. Verify all 16 fields are defined with correct types<br>3. Verify `immich_api_key` is str<br>4. Verify `immich_url` is url<br>5. Verify `rotation_angle` is list: 0|90|180|270<br>6. Verify `color_enhance` is float 0-3<br>7. Verify `contrast` is float 0-2<br>8. Verify `dithering_strength` is float 0-1<br>9. Verify `wakeup_interval` is int 30-1440<br>10. Verify all other fields match specification |
-| **Expected Result** | All configuration fields are defined with correct types and ranges in config.yaml |
-| **Verification Method** | Inspection |
+| **Test Steps** | 1. Load `epf-eink-addon/config.yaml` as YAML and inspect `options:` / `schema:`<br>2. Verify **all 19** fields of the re-worded IFR-004 are present in both, with the specified types and ranges (`image_source` list, `log_level` list, `comfyui_width/height` int 256-2048, `comfyui_max_generations` int 1-200, `comfyui_seed` int -1..999999999, the remaining str fields)<br>3. Verify the **17 display/behaviour settings** (`rotation_angle`, `color_enhance`, `contrast`, `dithering_strength`, `display_mode`, `image_order`, `dithering_method`, `date_overlay`, `frame_orientation`, `frame_flipped`, `gallery_max_count`, `gallery_retention_days`, `wakeup_interval`, `sleep_start_hour`, `sleep_start_minute`, `sleep_end_hour`, `sleep_end_minute`) are **absent** from both `options:` and `schema:` (FR-037 — regression guard against re-introducing them)<br>4. Verify `set(options keys) == set(schema keys)` (manifest invariant) |
+| **Expected Result** | The manifest contains exactly the 19 connection/secret/source options with correct types and ranges; the 17 display settings are absent from the manifest; `options:` and `schema:` key sets are identical |
+| **Verification Method** | Test (automated, `tests/test_options_channel.py`) |
 | **Actual Result** | _To be filled during execution_ |
 | **Status** | Not Executed |
 
@@ -1279,10 +1295,11 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | TC-FR-034 | FR-034 | Test | Executed — Passed (6 cases, 2026-11-28) |
 | TC-FR-035 | FR-035 | Test | Executed — Passed (4 cases, 2026-11-28) |
 | TC-FR-036 | FR-036 | Test | Executed — Passed (3 offline + 1 Docker case, 2026-11-28) |
+| TC-FR-037 | FR-037 | Test | Executed — Passed (4 offline cases in `tests/test_options_channel.py`, 2026-11-28) |
 | TC-IFR-001 | IFR-001 | Test | Not Executed |
 | TC-IFR-002 | IFR-002 | Test | Not Executed |
 | TC-IFR-003 | IFR-003 | Test | Not Executed |
-| TC-IFR-004 | IFR-004 | Inspection | Not Executed |
+| TC-IFR-004 | IFR-004 | Test | Executed — Passed (automated in `tests/test_options_channel.py`, 2026-11-28) |
 | TC-IFR-005 | IFR-005 | Test | Not Executed |
 | TC-SEC-001 | SEC-001 | Inspection | Not Executed |
 | TC-SEC-002 | SEC-002 | Inspection | Not Executed |
@@ -1359,6 +1376,13 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 > View-card IDs do NOT reappear in the HTML, plus 1 Docker integration case in
 > `tests/test_docker_integration.py` that asserts the same on the live container. The catalogue
 > now has **36 FR / 10 NFR / 5 IFR / 4 SEC / 3 PER** and **63** cases.
+>
+> **Revision 2.8.0 (2026-11-28):** adds **TC-FR-037** for **FR-037 (Configuration Channel
+> Separation)** and re-words **TC-IFR-004** to the 19-field schema: 4 automated cases in
+> `tests/test_options_channel.py` (19 kept options present and typed, 17 display options absent,
+> `options`/`schema` key sets identical, the legacy env seed path survives the schema trim). The
+> catalogue now has **37 FR / 10 NFR / 5 IFR / 4 SEC / 3 PER** and **64** cases. Both rows are
+> Executed — Passed (2026-11-28, EPF-RPT-001 §6.12).
 
 ---
 

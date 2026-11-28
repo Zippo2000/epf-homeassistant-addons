@@ -2,10 +2,10 @@
 
 **Project:** EPF Home Assistant Add-ons Repository  
 **Document ID:** EPF-REQ-001  
-**Version:** 2.6.10  
+**Version:** 2.8.0  
 **Date:** 2026-11-28  
-**Baseline:** Repository commit (main branch, working basis for **v2.6.10**; previous baseline v2.6.0)  
-**Status:** Issued — **FR-034** re-worded to the orientation-aware 2.6.6/2.6.8 semantics (auto-rotation only on orientation mismatch; the frame buffer stays 800×480), **FR-035 (Frame Flipped — 180° mounting compensation, frame buffer only)** added (2.6.9/2.6.10), **FR-036 (Header Pills Only – redundant dashboard view cards removed)** added (2.7.0)
+**Baseline:** Repository commit (main branch, working basis for **v2.8.0**; previous baseline v2.7.1)  
+**Status:** Issued — **FR-037 (Configuration Channel Separation)** added (2.8.0): the manifest defines only connection/secret/source options; the 17 display/behaviour settings are owned by the settings page alone. **IFR-004** re-worded to the 19-field schema.
 
 > **Revision 2.3.0 (2026-11-15):** adds **FR-032 (Preview Gallery History)** — the feature shipped in
 > 2.2.0/2.2.1 and made configurable in 2.3.0 (`gallery_max_count`, `gallery_retention_days`). It was
@@ -57,6 +57,17 @@
 > live-updated. The ComfyUI generation card remains in the dashboard view. The removed View-card
 > element IDs are guarded by tests to prevent regression. The catalogue now has **36 FRs**;
 > the matching test case is **TC-FR-036** in EPF-TST-001.
+>
+> **Revision 2.8.0 (2026-11-28):** adds **FR-037 (Configuration Channel Separation)** — the
+> manifest (`options:`/`schema:`) is trimmed to the 19 connection/secret/source options of the
+> re-worded **IFR-004**; the 17 display/behaviour settings (`rotation_angle`, `color_enhance`,
+> `contrast`, `dithering_strength`, `display_mode`, `image_order`, `dithering_method`,
+> `date_overlay`, `frame_orientation`, `frame_flipped`, `gallery_max_count`,
+> `gallery_retention_days`, `wakeup_interval`, `sleep_start_hour`, `sleep_start_minute`,
+> `sleep_end_hour`, `sleep_end_minute`) are no longer add-on options and are owned by the
+> settings page (runtime YAML) alone. The env/seed path is unchanged, so a legacy value in
+> `options.json` still seeds the first start. The catalogue now has **37 FRs**; the matching test
+> cases are **TC-FR-037** and the re-worded **TC-IFR-004** in EPF-TST-001.
 
 ---
 
@@ -561,6 +572,15 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | **Verification** | Test |
 | **Traceability** | `templates/settings.html` (header pills only; `status-grid` contains `generationInfo` only), `tests/test_ui_visual.py::TestDashboardStatusCards`, `tests/test_docker_integration.py::TestDockerStatusCards` |
 
+#### FR-037: Configuration Channel Separation (Manifest = Connection Only)
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | FR-037 |
+| **Title** | The manifest defines only connection, secrets and source options; display settings are owned by the settings page |
+| **Priority** | High |
+| **Description** | The add-on SHALL separate its configuration channels at the "how to connect" vs "what to show how" boundary. **(1)** The manifest (`options:`/`schema:` in `config.yaml`) SHALL define only the 19 fields of IFR-004: the source selection, the credentials and endpoints of all three sources (Immich, ComfyUI via HA, ComfyUI direct), the seed parameters of the built-in ComfyUI workflow and of the named-workflow list, and `log_level`. **(2)** The 17 display/behaviour settings — `rotation_angle`, `color_enhance`, `contrast`, `dithering_strength`, `display_mode`, `image_order`, `dithering_method`, `date_overlay`, `frame_orientation`, `frame_flipped`, `gallery_max_count`, `gallery_retention_days`, `wakeup_interval`, `sleep_start_hour`, `sleep_start_minute`, `sleep_end_hour`, `sleep_end_minute` — SHALL **not** be defined in `options:` or `schema:`; the settings page (runtime YAML) SHALL be their single editing channel, taking effect by hot-reload without an add-on restart. **(3)** Removing a field from the schema SHALL NOT change the env/seed path: a legacy field present in `options.json` (manually set or stored by an older version) SHALL still seed the runtime YAML on the first start, and `run.sh`/`app.py` keep reading the matching environment variables. **(4)** The keys of `options:` and `schema:` SHALL be identical sets (manifest invariant). The existing secrets contract is unchanged: `immich_api_key` and `ha_api_token` are read from the options only and never written to the runtime YAML. |
+
 ---
 
 ### 3.2 Non-Functional Requirements (NFR)
@@ -708,7 +728,7 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | **ID** | IFR-004 |
 | **Title** | Home Assistant configuration schema |
 | **Priority** | High |
-| **Description** | The add-on SHALL define a configuration schema in `config.yaml` with the following typed fields: `immich_api_key` (str), `immich_url` (url), `album_name` (str), `rotation_angle` (list: 0|90|180|270), `color_enhance` (float 0-3), `contrast` (float 0-2), `dithering_strength` (float 0-1), `display_mode` (list: fit|fill), `image_order` (list: random|newest), `dithering_method` (list: atkinson|floyd-steinberg), `wakeup_interval` (int 30-1440), `sleep_start_hour` (int 0-23), `sleep_start_minute` (int 0-59), `sleep_end_hour` (int 0-23), `sleep_end_minute` (int 0-59), `log_level` (list: debug|info|warning|error). |
+| **Description** | The add-on SHALL define a configuration schema in `config.yaml` with **exactly the following 19 typed fields** — the channel boundary of FR-037 (connection / secrets / source, nothing else): `image_source` (list: immich|comfyui_ha|comfyui_direct), `immich_api_key` (str), `immich_url` (str), `album_name` (str), `ha_api_token` (str), `ha_url` (str?), `comfyui_prompt` (str?), `comfyui_negative_prompt` (str?), `comfyui_width` (int 256-2048?), `comfyui_height` (int 256-2048?), `comfyui_seed` (int -1..999999999?), `comfyui_max_generations` (int 1-200?), `comfyui_entity_id` (str?), `comfyui_direct_url` (str?), `comfyui_workflow_json` (str?), `comfyui_checkpoint` (str?), `comfyui_workflows` (str?), `comfyui_active_workflow` (str?), `log_level` (list: debug|info|warning|error). The 17 display/behaviour settings of FR-037 SHALL **not** appear in `options:` or `schema:`, and the keys of `options:` and `schema:` SHALL be identical sets. |
 | **Protocol** | YAML |
 | **Verification** | Inspection |
 | **Traceability** | `config.yaml:schema` |
@@ -849,6 +869,7 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | FR-034 | app.py, run.sh, config.yaml, templates/settings.html, tests/test_functional.py | Test | Implemented |
 | FR-035 | app.py, run.sh, config.yaml, templates/settings.html, tests/test_functional.py | Test | Implemented |
 | FR-036 | templates/settings.html, tests/test_ui_visual.py, tests/test_docker_integration.py | Test | Implemented |
+| FR-037 | config.yaml, run.sh, app.py, epf-eink-addon/README.md, tests/test_options_channel.py | Test | Implemented |
 | NFR-001 | config.yaml, build.yaml, Dockerfile | Inspection | Implemented |
 | NFR-002 | config.yaml | Inspection | Implemented |
 | NFR-003 | Dockerfile | Test | Implemented |

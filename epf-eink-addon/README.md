@@ -21,12 +21,15 @@ This add-on provides a Flask server that:
 
 ## Configuration
 
-> **Two channels.** Everything on the settings page is stored in the add-on's runtime configuration
-> file and takes effect immediately (hot-reload). The options below **seed** that file on the first
-> start — afterwards the file wins, and changing an option here needs an add-on **restart**. The
-> secrets (`immich_api_key`, `ha_api_token`) are read from the options only and are never written to
-> that file; the settings page shows them as read-only status. Each card on the page is labelled with
-> the channel it belongs to (`runtime YAML` or `HA option`).
+> **Two channels.** *How to connect* — the source selection, the credentials and endpoints, the
+> built-in-workflow seeds and `log_level` — lives in the **add-on options** (the HA config page).
+> *What to show how* — rotation, colour, dithering, display mode, image order, date stamp, frame
+> orientation/flip, gallery limits, sleep window — lives **only on the settings page** (runtime YAML,
+> hot-reload, no restart). Since 2.8.0 the display settings are no longer add-on options; a value
+> still present in the options file from an older version only seeds the first start. The secrets
+> (`immich_api_key`, `ha_api_token`) are read from the options only and are never written to the
+> runtime file; the settings page shows them as read-only status. Each card on the page is labelled
+> with the channel it belongs to (`runtime YAML` or `HA option`).
 >
 > **Saving:** a field the page does **not** send keeps its stored value (that is why the date stamp is
 > a select, not a checkbox — it must always send something). A field you **empty** does send, and so
@@ -102,7 +105,8 @@ This add-on provides a Flask server that:
 - Target Home Assistant `ai_task` entity to generate into
 - Leave empty to let the service pick its default entity
 - Forwarded to the `ai_task.generate_image` service as its `entity_id` input
-- Also editable on the settings page; the value from that file wins, this option is the seed/fallback
+- Also editable on the settings page, which is the editing channel (runtime YAML, hot-reload); this
+  option is the seed/fallback
 
 ### ComfyUI Direct - Expert Mode (image_source: comfyui_direct)
 
@@ -127,8 +131,8 @@ This add-on provides a Flask server that:
 
 **comfyui_workflows** / **comfyui_active_workflow** (optional)
 - Seed values for the named-workflow list: the option carries a JSON array, and the settings page
-  is what you edit afterwards
-- Like every other runtime-YAML setting, they only seed the **first start** — after the first save
+  is what you edit afterwards (hot-reload, no restart)
+- Like every other settings-page value, they only seed the **first start** — after the first save
   on the settings page, the runtime file wins
 
 ### Named Workflows (settings page)
@@ -150,7 +154,12 @@ Selecting a workflow and saving applies **immediately**
 (no add-on restart). If the selected name has no slot any more, generation falls back to the
 built-in workflow and says so in the log.
 
-### Display Settings
+### Display Settings (settings page only)
+
+> These are **not** add-on options (since 2.8.0): the settings page — runtime YAML, hot-reload,
+> no restart — is their single editing channel. A value still present in the options file from an
+> older version only seeds the first start. The **Frame & Rotation** card holds orientation, flip
+> and rotation; the **Image Enhancement** card holds colour, contrast and dithering.
 
 **frame_orientation**
 - How the physical frame is hung: `landscape` (the hardware-native orientation of the 800×480 panel) or `portrait` (hung on its side)
@@ -199,13 +208,13 @@ built-in workflow and says so in the log.
 
 **date_overlay**
 - Draw the photo's EXIF date (`YYYY-MM-DD`) on the processed image, bottom-right corner
-- Options: `true`, `false` — also editable on the settings page, where it applies without a restart
+- Options: `true`, `false` — edited on the settings page, where it applies without a restart
 - Default: `true`
 - A **global** setting: it belongs to no source and applies to Immich, ComfyUI-via-HA and
   ComfyUI-direct alike. It only decides whether the pipeline may draw a date — a photo without an
   EXIF date (ComfyUI generations, RAW files converted by `rawpy`) shows none either way.
 
-### Gallery
+### Gallery (settings page only)
 
 **gallery_max_count**
 - Maximum number of shots the Gallery keeps. The unit is the **shot** (its `original` + `processed`
@@ -228,7 +237,7 @@ Clicking a thumbnail — in the Gallery or on the Dashboard — zooms the image 
 rather than opening a new browser tab: it animates out of the thumbnail you clicked, `←`/`→` step
 through the shots, and `Esc` (or a click beside the image) closes it again.
 
-### Power Management
+### Power Management (settings page only)
 
 **wakeup_interval**
 - Time in minutes between image updates

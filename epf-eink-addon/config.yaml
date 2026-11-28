@@ -1,5 +1,5 @@
 name: "E-Paper Photo Frame (EPF)"
-version: "2.7.1"
+version: "2.8.0"
 slug: "epf-eink-addon"
 description: "E-Ink Photo Frame with Immich and ComfyUI integration for displaying photos on E-Ink displays"
 url: "https://github.com/Zippo2000/epf-homeassistant-addons"
@@ -39,23 +39,6 @@ options:
   comfyui_checkpoint: ""
   comfyui_workflows: ""
   comfyui_active_workflow: ""
-  rotation_angle: 0
-  color_enhance: 1.8
-  contrast: 0.9
-  dithering_strength: 1.0
-  display_mode: "fill"
-  image_order: "random"
-  dithering_method: "atkinson"
-  date_overlay: true
-  frame_orientation: "landscape"
-  frame_flipped: false
-  gallery_max_count: 50
-  gallery_retention_days: 7
-  wakeup_interval: 1440
-  sleep_start_hour: 23
-  sleep_start_minute: 0
-  sleep_end_hour: 6
-  sleep_end_minute: 0
   log_level: "info"
 schema:
   image_source: "list(immich|comfyui_ha|comfyui_direct)"
@@ -76,21 +59,4 @@ schema:
   comfyui_checkpoint: "str?"
   comfyui_workflows: "str?"
   comfyui_active_workflow: "str?"
-  rotation_angle: "list(0|90|180|270)"
-  color_enhance: "float(0,3)"
-  contrast: "float(0,2)"
-  dithering_strength: "float(0,1)"
-  display_mode: "list(fit|fill)"
-  image_order: "list(random|newest)"
-  dithering_method: "list(atkinson|floyd-steinberg)"
-  date_overlay: "bool?"
-  frame_orientation: "list(landscape|portrait)"
-  frame_flipped: "bool?"
-  gallery_max_count: "int(1,500)"
-  gallery_retention_days: "int(1,365)"
-  wakeup_interval: "int(30,1440)"
-  sleep_start_hour: "int(0,23)"
-  sleep_start_minute: "int(0,59)"
-  sleep_end_hour: "int(0,23)"
-  sleep_end_minute: "int(0,59)"
   log_level: "list(debug|info|warning|error)"

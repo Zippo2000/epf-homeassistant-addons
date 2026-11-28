@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.8.0] - 2026-11-28
+
+### Changed
+- **Configuration channels separated (FR-037).** The add-on options (HA config page) now carry only *how to connect*: source selection, credentials/endpoints of all three sources, the built-in-workflow seeds and `log_level` (19 options). The 17 display/behaviour settings (`rotation_angle`, `color_enhance`, `contrast`, `dithering_strength`, `display_mode`, `image_order`, `dithering_method`, `date_overlay`, `frame_orientation`, `frame_flipped`, `gallery_max_count`, `gallery_retention_days`, `wakeup_interval`, `sleep_start_hour/minute`, `sleep_end_hour/minute`) are **no longer add-on options** — the settings page (runtime YAML, hot-reload) is their single editing channel. This removes the confusion of “changed an option, restarted, nothing happened”: after the first start the options were inert for these settings, and they are now out of the schema entirely.
+
+### Notes for existing installs
+- Nothing breaks and nothing migrates: your runtime settings file keeps its values. A value that still sits in the options file (from an older version) is simply ignored after the first start — it no longer even appears in the HA config UI.
+
+### Added
+- Regression guard for the boundary: `tests/test_options_channel.py` (TC-FR-037) verifies the 19 options are present and typed, the 17 display options are absent from `options:`/`schema:`, both key sets stay identical, and that a legacy env value still seeds the first start (the seed path is unchanged).
+
 ## [2.6.10] - 2026-11-28
 
 ### Changed
