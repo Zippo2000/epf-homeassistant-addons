@@ -974,6 +974,50 @@ class TestFR018BatteryStatus:
 
         assert data['voltage'] == 3500
 
+    def test_battery_file_written_after_download(self, client_with_mocks, app_module, tmp_path):
+        """After /download with a batteryCap header, battery.json is written to photo_dir."""
+        import json as _json
+        photo_dir = tmp_path / 'photos'
+        state_file = photo_dir / 'battery.json'
+        if state_file.exists():
+            state_file.unlink()  # clean slate
+
+        response = client_with_mocks.get('/download', headers={'batteryCap': '4050'})
+        # battery.json must exist after the download
+        assert state_file.exists(), "battery.json was not written after /download with batteryCap"
+        data = _json.loads(state_file.read_text())
+        assert data['voltage_mV'] == 4050
+        assert data['timestamp'] > 0
+
+    def test_battery_state_survives_restart(self, client_with_mocks, app_module, tmp_path):
+        """Simulates a container restart: in-memory state is cleared, _load_battery_state()
+        restores the last value from battery.json."""
+        import json as _json
+        photo_dir = tmp_path / 'photos'
+        state_file = photo_dir / 'battery.json'
+
+        # Step 1: simulate a download that wrote the battery state
+        client_with_mocks.get('/download', headers={'batteryCap': '3800'})
+        assert state_file.exists()
+
+        # Step 2: simulate container restart – in-memory state is wiped
+        app_module.last_battery_voltage = 0
+        app_module.last_battery_update = 0
+        # Verify /api/battery-status now shows no data
+        data = client_with_mocks.get('/api/battery-status').get_json()
+        assert data['voltage'] == 0
+
+        # Step 3: load state from disk (what happens at module init)
+        app_module._load_battery_state()
+        assert app_module.last_battery_voltage == 3800, \
+            "_load_battery_state must restore the persisted voltage"
+        assert app_module.last_battery_update > 0
+
+        # Step 4: /api/battery-status reflects the restored value
+        data = client_with_mocks.get('/api/battery-status').get_json()
+        assert data['voltage'] == 3800
+        assert data['formatted_timestamp'] is not None
+
 
 # ============================================================
 # TC-FR-019: Sleep Duration Calculation

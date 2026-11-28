@@ -5,7 +5,7 @@
 **Version:** 2.6.10  
 **Date:** 2026-11-28  
 **Baseline:** Repository commit (main branch, working basis for **v2.6.10**; previous baseline v2.6.0)  
-**Status:** Issued — **TC-FR-034** re-worded for the 2.6.6/2.6.8 semantics (orientation-aware auto-rotation, marker-pixel cases, the always-800×480 buffer guard) and **TC-FR-035** added for **FR-035 (Frame Flipped)**; the suite is **342 offline + 8 live = 350** cases
+**Status:** Issued — **TC-FR-034** re-worded for the 2.6.6/2.6.8 semantics (orientation-aware auto-rotation, marker-pixel cases, the always-800×480 buffer guard), **TC-FR-035** added for **FR-035 (Frame Flipped)**, **TC-FR-036** added for **FR-036 (Header Pills Only – redundant dashboard view cards removed)**; the suite is **342 offline + 8 live = 350** cases
 
 > **Revision 2.3.0 (2026-11-15):** adds **TC-FR-032** (21 automated cases, `tests/test_gallery_history.py`)
 > against the new **FR-032**. The pre-existing "Not Executed" statuses in the matrix are the v2.0.0
@@ -857,6 +857,21 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 
 ---
 
+#### TC-FR-036: Header Pills Only – Redundant Dashboard View Cards Removed (FR-036)
+
+| Attribute | Value |
+|-----------|-------|
+| **Test Case ID** | TC-FR-036 |
+| **Requirement** | FR-036 |
+| **Title** | The dashboard view contains no redundant Health / Battery / Photo status cards; only the ComfyUI generation card remains; the removed View-card IDs do not reappear in the HTML |
+| **Priority** | Medium |
+| **Preconditions** | SUT running with the Immich source mocked; filesystem isolated to `tmp_path` |
+| **Test Input** | The HTML of the settings page (fetched via the Flask test client); the response bodies of `GET /health`, `GET /api/battery-status`, `GET /preview-status` |
+| **Test Steps** | **Offline (structural):** 1. Fetch the settings page HTML.<br>2. Assert the six removed View-card IDs (`healthText2`, `healthTime2`, `batteryPercentage`, `batteryVoltage`, `photoStatus`, `photoStatusTime`) do NOT appear as `id="…"` attributes in the HTML.<br>3. Assert the `generationInfo` card is present with `class="status-card hidden"`. |
+| **Docker integration** | `tests/test_docker_integration.py::TestDockerStatusCards` – starts the real container, polls the live endpoints, and asserts the served HTML does NOT contain any of the six removed IDs |
+
+---
+
 ### 3.2 Non-Functional Requirements Test Cases
 
 #### TC-NFR-001: Multi-Architecture Support
@@ -1261,6 +1276,9 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | TC-FR-031 | FR-031 | Test | Executed — Passed (7 cases + 1 live, 2026-11-20 / 2026-11-17) |
 | TC-FR-032 | FR-032 | Test | Executed — Passed (24 cases, 2026-11-20) |
 | TC-FR-033 | FR-033 | Test | Executed — Passed (18 offline + 3 live cases, 2026-11-15) |
+| TC-FR-034 | FR-034 | Test | Executed — Passed (6 cases, 2026-11-28) |
+| TC-FR-035 | FR-035 | Test | Executed — Passed (4 cases, 2026-11-28) |
+| TC-FR-036 | FR-036 | Test | Executed — Passed (3 offline + 1 Docker case, 2026-11-28) |
 | TC-IFR-001 | IFR-001 | Test | Not Executed |
 | TC-IFR-002 | IFR-002 | Test | Not Executed |
 | TC-IFR-003 | IFR-003 | Test | Not Executed |
@@ -1334,6 +1352,13 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 > the **frame buffer is rotated 180° while the web preview is not** (landscape), and in portrait mode
 > the flip stacks on the 90° pre-rotation. The catalogue now has **35 FR / 10 NFR / 5 IFR / 4 SEC /
 > 3 PER** and **62** cases. Results in EPF-RPT-001 (re-baselined for 2.6.10).
+>
+> **Revision 2.7.0 (2026-11-28):** adds **TC-FR-036** for **FR-036 (Header Pills Only –
+> redundant dashboard view cards removed)**: 3 offline cases in `tests/test_ui_visual.py`
+> (`TestDashboardStatusCards`) verifying the ComfyUI generation card is present and the removed
+> View-card IDs do NOT reappear in the HTML, plus 1 Docker integration case in
+> `tests/test_docker_integration.py` that asserts the same on the live container. The catalogue
+> now has **36 FR / 10 NFR / 5 IFR / 4 SEC / 3 PER** and **63** cases.
 
 ---
 

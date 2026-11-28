@@ -179,33 +179,26 @@ class TestStatusStrip:
 
 
 class TestDashboardStatusCards:
-    """Four status cards in the dashboard view."""
-
-    def test_health_card(self, client_with_mocks):
-        html = _html_of(client_with_mocks)
-        assert 'id="healthText2"' in html
-        assert 'id="healthTime2"' in html
-
-    def test_battery_card(self, client_with_mocks):
-        html = _html_of(client_with_mocks)
-        assert 'id="batteryPercentage"' in html
-        assert 'id="batteryVoltage"' in html
-
-    def test_photo_status_card(self, client_with_mocks):
-        html = _html_of(client_with_mocks)
-        assert 'id="photoStatus"' in html
+    """Only the ComfyUI generation card remains in the dashboard view.
+    Health / Battery / Photo status are shown exclusively in the header pills."""
 
     def test_generation_card_hidden_by_default(self, client_with_mocks):
         html = _html_of(client_with_mocks)
         assert 'id="generationInfo"' in html
         assert 'class="status-card hidden"' in html
 
-    def test_status_card_icons(self, client_with_mocks):
+    def test_generation_card_icon(self, client_with_mocks):
         html = _html_of(client_with_mocks)
-        assert '\U0001f4f6' in html   # 📶
-        assert '\U0001f50b' in html   # 🔋
-        assert '\U0001f4f8' in html   # 📸
         assert '\U0001f3a8' in html   # 🎨
+
+    def test_no_duplicate_health_or_battery_cards(self, client_with_mocks):
+        """The removed View-card IDs must NOT reappear in the HTML."""
+        html = _html_of(client_with_mocks)
+        for removed_id in ('healthText2', 'healthTime2',
+                           'batteryPercentage"', 'batteryVoltage"',
+                           'photoStatus"', 'photoStatusTime'):
+            assert f'id="{removed_id}' not in html, \
+                f"removed View-card ID '{removed_id}' must not reappear"
 
 
 class TestDashboardPreviews:

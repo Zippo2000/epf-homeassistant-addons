@@ -5,7 +5,7 @@
 **Version:** 2.6.10  
 **Date:** 2026-11-28  
 **Baseline:** Repository commit (main branch, working basis for **v2.6.10**; previous baseline v2.6.0)  
-**Status:** Issued — **FR-034** re-worded to the orientation-aware 2.6.6/2.6.8 semantics (auto-rotation only on orientation mismatch; the frame buffer stays 800×480) and **FR-035 (Frame Flipped — 180° mounting compensation, frame buffer only)** added (2.6.9/2.6.10)
+**Status:** Issued — **FR-034** re-worded to the orientation-aware 2.6.6/2.6.8 semantics (auto-rotation only on orientation mismatch; the frame buffer stays 800×480), **FR-035 (Frame Flipped — 180° mounting compensation, frame buffer only)** added (2.6.9/2.6.10), **FR-036 (Header Pills Only – redundant dashboard view cards removed)** added (2.7.0)
 
 > **Revision 2.3.0 (2026-11-15):** adds **FR-032 (Preview Gallery History)** — the feature shipped in
 > 2.2.0/2.2.1 and made configurable in 2.3.0 (`gallery_max_count`, `gallery_retention_days`). It was
@@ -50,6 +50,13 @@
 > reads upright on the wall while the web preview keeps its normal orientation, so the dashboard and
 > the physical frame match. The catalogue now has **35 FRs**; the matching test case is **TC-FR-035**
 > in EPF-TST-001.
+>
+> **Revision 2.7.0 (2026-11-28):** adds **FR-036 (Header Pills Only)** — the three redundant
+> dashboard view status cards (Health, Battery, Photo status) are removed; these metrics are
+> displayed exclusively via the header pills in the status strip, which were already correctly
+> live-updated. The ComfyUI generation card remains in the dashboard view. The removed View-card
+> element IDs are guarded by tests to prevent regression. The catalogue now has **36 FRs**;
+> the matching test case is **TC-FR-036** in EPF-TST-001.
 
 ---
 
@@ -541,6 +548,19 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | **Verification** | Test |
 | **Traceability** | `app.py` (`save_three_previews`, DEFAULT_CONFIG, `update_app_config`, POST handler), `run.sh`, `config.yaml`, `templates/settings.html`, `tests/test_functional.py::TestFR035FrameFlipped` |
 
+#### FR-036: Dashboard Status Cards are Live-Updated
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | FR-036 |
+| **Title** | Health, Battery and Photo status are displayed exclusively via the header pills; no redundant dashboard view cards |
+| **Priority** | Medium |
+| **Description** | The settings page status strip (header pills: `healthText`, `batteryPercentageHeader` + `batteryVoltageHeader` + `batteryTimestampHeader`, `deliveredAtTime`) is the sole UI surface for Health, Battery and Photo status. The dashboard view SHALL NOT contain redundant status cards for these three metrics. The ComfyUI generation card (`generationInfo`) remains in the dashboard view as it has no header-pill equivalent. The removed View-card element IDs (`healthText2`, `healthTime2`, `batteryPercentage`, `batteryVoltage`, `photoStatus`, `photoStatusTime`) SHALL NOT reappear in the HTML. |
+| **Input** | `GET /health`, `GET /api/battery-status`, `GET /preview-status` (existing endpoints, unchanged) |
+| **Output** | Header pills updated by the existing polling functions; no dashboard view cards for the three metrics |
+| **Verification** | Test |
+| **Traceability** | `templates/settings.html` (header pills only; `status-grid` contains `generationInfo` only), `tests/test_ui_visual.py::TestDashboardStatusCards`, `tests/test_docker_integration.py::TestDockerStatusCards` |
+
 ---
 
 ### 3.2 Non-Functional Requirements (NFR)
@@ -827,6 +847,8 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | FR-032 | app.py, templates/settings.html, tests/test_gallery_history.py | Test | Implemented |
 | FR-033 | providers.py, app.py, templates/settings.html, tests/test_providers.py, tests/test_functional.py | Test | Implemented |
 | FR-034 | app.py, run.sh, config.yaml, templates/settings.html, tests/test_functional.py | Test | Implemented |
+| FR-035 | app.py, run.sh, config.yaml, templates/settings.html, tests/test_functional.py | Test | Implemented |
+| FR-036 | templates/settings.html, tests/test_ui_visual.py, tests/test_docker_integration.py | Test | Implemented |
 | NFR-001 | config.yaml, build.yaml, Dockerfile | Inspection | Implemented |
 | NFR-002 | config.yaml | Inspection | Implemented |
 | NFR-003 | Dockerfile | Test | Implemented |

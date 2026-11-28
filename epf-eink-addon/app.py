@@ -291,6 +291,42 @@ def reset_provider() -> None:
 last_battery_voltage: float = 0
 last_battery_update: float = 0
 
+# Battery state is persisted to photo_dir/battery.json so the last reading
+# survives add-on restarts (a fresh container would otherwise show '-- %' until
+# the ESP32's next /download call, which can be up to one wakeup interval away).
+BATTERY_STATE_FILE: str = os.path.join(photo_dir, 'battery.json')
+
+
+def _load_battery_state() -> None:
+    """Restore the last battery reading from disk (called at module init)."""
+    global last_battery_voltage, last_battery_update
+    try:
+        if os.path.exists(BATTERY_STATE_FILE):
+            with open(BATTERY_STATE_FILE, 'r') as f:
+                data = json.load(f)
+            v = float(data.get('voltage_mV', 0))
+            ts = float(data.get('timestamp', 0))
+            if v > 0:
+                last_battery_voltage = v
+                last_battery_update = ts
+                logger.info(f"Loaded battery state: {v:.0f}mV from {datetime.fromtimestamp(ts):%Y-%m-%d %H:%M:%S}")
+    except (json.JSONDecodeError, OSError, ValueError, TypeError) as e:
+        logger.warning(f"Could not load battery state: {e}")
+
+
+def _save_battery_state() -> None:
+    """Persist the current battery reading to disk."""
+    if last_battery_voltage <= 0:
+        return
+    try:
+        with open(BATTERY_STATE_FILE, 'w') as f:
+            json.dump({'voltage_mV': last_battery_voltage, 'timestamp': last_battery_update}, f)
+    except OSError as e:
+        logger.warning(f"Could not save battery state: {e}")
+
+
+_load_battery_state()  # restore at import time
+
 BATTERY_LEVELS: Dict[int, int] = {
     4200: 100, 4150: 95, 4110: 90, 4080: 85, 4020: 80,
     3980: 75, 3950: 70, 3910: 65, 3870: 60, 3850: 55,
@@ -1186,6 +1222,7 @@ def process_and_download() -> Any:
         if battery_voltage > 0:
             last_battery_voltage = battery_voltage
             last_battery_update = time.time()
+            _save_battery_state()
     except Exception:
         pass
     
