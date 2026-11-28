@@ -410,6 +410,14 @@ before quoting them.**
   the `.build_stamp` file written by the `Dockerfile` at image-build time → `"unknown"`.
   Release by bumping `version:` in `epf-eink-addon/config.yaml` only.
 
+- **Version bump is mandatory before pushing any feature/fix commit.** Every commit that
+  changes user-facing behaviour (new FR, bug fix, UI change) **must** include a `version:` bump
+  in `epf-eink-addon/config.yaml` in the **same** commit. HA compares this number against the
+  installed version to decide whether an update is available; without the bump the add-on store
+  shows no pending update and the change silently does not reach users. Use semantic versioning:
+  patch for bug fixes (2.6.10 → 2.6.11), minor for new features (2.6.10 → 2.7.0). **Never push
+  without the bump** — if you forget, the next `git push` is a no-op from the user's perspective.
+
 - **HA does not read git tags — the version number is the whole comparison.** The store compares the
   manifest's `version:` against the *installed* version, so a tag is a labelling step, not a release
   trigger. Consequence, hit for real on 2026-11-22: the `2.4.3` CHANGELOG entry is dated 20.11., but
