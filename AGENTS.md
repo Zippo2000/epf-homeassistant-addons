@@ -418,6 +418,17 @@ before quoting them.**
   patch for bug fixes (2.6.10 → 2.6.11), minor for new features (2.6.10 → 2.7.0). **Never push
   without the bump** — if you forget, the next `git push` is a no-op from the user's perspective.
 
+- **Changelog entry + version-referencing docs are part of the same commit (the 2.7.x gap, now closed).**
+  The version bump above is *necessary but not sufficient*: the same commit that bumps
+  `config.yaml` **must** also (a) add a **`CHANGELOG.md` entry for the new version** and
+  (b) **roll forward every doc that pins a version number** — the `**Stand:** v…` line in
+  `TESTSPEC.md`/`ANALYSE.md`, the `350`/`342`-case counts and the `2.6.10`/`2.7.x` feature
+  references in `AGENTS.md` (and the matching numbers in `docs/test_report_aspice.md` when the
+  suite size changes). This was the exact 2.7.0/2.7.1 miss: the manifest reached 2.7.1 while the
+  changelog top entry stayed `[2.6.10]` and the docs stayed "Stand v2.6.10 / 350 tests". Rule of
+  thumb: **if `config.yaml` moved, the changelog and the version-referencing docs move in the same
+  commit** — never leave a version in the manifest that the changelog/docs don't describe.
+
 - **HA does not read git tags — the version number is the whole comparison.** The store compares the
   manifest's `version:` against the *installed* version, so a tag is a labelling step, not a release
   trigger. Consequence, hit for real on 2026-11-22: the `2.4.3` CHANGELOG entry is dated 20.11., but
