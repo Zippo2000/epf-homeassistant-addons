@@ -352,10 +352,10 @@ before quoting them.**
   were unified to 6 in the 14.1 pass; if "7-colour" resurfaces anywhere, treat it as a regression.
 - **The ASPICE test report must track the suite.** `docs/test_report_aspice.md` was re-baselined
   to the multi-source v2 suite in the 14.6 pass and is re-counted with each release (currently the
-  **342 offline + 8 live = 350**-case suite, **2.6.10**, re-counted 2026-11-28 — **L0 re-ran green on
-  2026-11-28** (342 passed, 8 skipped); the L1 numbers stand from the 2026-11-27 run on the 2.6.10
-  baseline and the L3 numbers from the 2026-11-22 run (the 2.6.x diff does not touch the wire
-  contract or the provider layer); **re-run L1 before cutting a new tag** — it is the load-bearing
+  **371 offline passed (12 live auto-skip offline) = 383**-case suite, **2.9.0**, re-counted 2026-11-28 — **L0 re-ran green on
+  2026-11-28** (371 passed, 12 skipped); the L1/L3 numbers stand from the earlier runs (the 2.9.0
+  calibration diff is additive — `palette=None` keeps the uncalibrated path byte-identical, so the
+  wire contract and the provider layer are untouched); **re-run L1 before cutting a new tag** — it is the load-bearing
   gate). The 2.6.x frame-orientation track got **FR-034** (re-worded for the orientation-aware
   auto-rotation + the always-800×480 buffer, 2.6.6/2.6.8) and **FR-035 (frame flipped, buffer-only,
   2.6.10)** — the user accepted it in the field.

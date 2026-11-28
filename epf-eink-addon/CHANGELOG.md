@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.9.0] - 2026-11-28
+
+### Added
+- **Panel colour calibration — measured palette (FR-038, Phase 1).** A per-panel, opt-in calibration replaces the static, hand-tuned 6-colour reference with one **measured from the user's own panel** — with **no firmware change** and an **unchanged wire format** (colour codes {0,1,2,3,5,6}, slot 4 unused, stay the same; only the per-pixel decision thresholds move).
+  - **Additive & byte-identical off:** a new `palette` parameter was added to both Cython ditherers (`cpy.pyx`); with `palette=None` (the default) the pipeline is byte-identical to before. When on, the ditherer compares each pixel against the **measured** 6-colour palette and the repack uses that same palette (both Floyd-Steinberg and Atkinson; the palette is algorithm-independent).
+  - **One-shot calibration card:** the settings page can request `POST /calibration/card`; the **next** `/download` poll then returns a single **3×3 card** (six solid colour cells + three checkerboards, 800×480, repacked through the existing hex/repack path) and clears the flag. No firmware, no wire change.
+  - **Measure / apply / reset / status routes:** `POST /calibration/measure` (3–8 photos, card detected by its white corners, per-cell median colours, photos **never stored** — SEC-005), `POST /calibration/apply`, `POST /calibration/reset`, `GET /calibration`. The result lives in a per-panel `calibration.json` in the git-ignored `config/` bind-mount and hot-reloads through the watchdog.
+  - **Settings card:** a global, source-independent `calibration.on` switch (runtime YAML, **not** an add-on option) plus the calibration actions live in a clearly separated “Panel Colour Calibration” card on the settings page.
+  - New `calibration.py` module (port of the upstream measured-palette path, NumPy-only — no Numba, so all five target arches stay supported) and `tests/test_calibration.py` (22 cases: additive byte-identical guard, palette-effective, nibble-space guard, storage round-trip, and the five route contracts).
+
+### Notes for existing installs
+- Calibration is **off by default** and changes nothing until you measure and enable it. Nothing migrates; the new `calibration.json` is created only after a successful measure/apply.
+- **Phase 2 (FR-039)** — the per-pixel *correction table* (hue/chroma pre-correction + `dot_gain` edge model) and the `calibrated_floyd`/`calibrated_atkinson` dither **modes** — is planned for a follow-up release; it builds on this phase's stored palette + `dot_gain`.
+
 ## [2.8.0] - 2026-11-28
 
 ### Changed

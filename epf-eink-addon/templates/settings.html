@@ -896,6 +896,34 @@
 
                     <div class="card">
                         <div class="card-header">
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.5 3.8"/></svg></span>
+                            <span class="card-title">Panel Colour Calibration</span>
+                            <span class="channel-badge">runtime YAML</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-group">
+                                <label for="calibration_on">Use measured palette:</label>
+                                <select id="calibration_on" name="calibration_on">
+                                    <option value="enabled" {% if config.get('calibration', {}).get('on', False) %}selected{% endif %}>Enabled (render toward the measured panel palette)</option>
+                                    <option value="disabled" {% if not config.get('calibration', {}).get('on', False) %}selected{% endif %}>Disabled (use the built-in reference)</option>
+                                </select>
+                                <p class="small-text">Global setting — applies to every image source. Measure your panel once, then enable.</p>
+                            </div>
+                            <div class="form-group">
+                                <div class="calibration-actions">
+                                    <button type="button" class="btn btn-secondary" onclick="calibShowCard()">Show card on the frame</button>
+                                    <input type="file" id="calibration_photos" name="calibration_photos" accept="image/*" multiple>
+                                    <button type="button" class="btn btn-secondary" onclick="calibMeasure()">Upload &amp; measure</button>
+                                    <button type="button" class="btn btn-primary" id="calibApplyBtn" onclick="calibApply()" disabled>Apply</button>
+                                    <button type="button" class="btn btn-ghost" onclick="calibReset()">Reset</button>
+                                </div>
+                                <p id="calibrationStatus" class="small-text">No measurement yet.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
                             <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
                             <span class="card-title">Color &amp; Contrast</span>
                             <span class="channel-badge">runtime YAML</span>
@@ -1694,6 +1722,54 @@
                 notification.style.display = 'none';
             }, NOTIFICATION_DURATION);
         }
+
+        // Panel colour calibration (2.9.0): the card is rendered on the e-paper via the existing
+        // /download poll; the measurement is uploaded and applied through small JSON/multipart
+        // routes. Relative `./` paths keep this ingress-safe like the rest of the page.
+        var lastMeasurement = null;
+        function calibSetStatus(text) { var el = safeGet('calibrationStatus'); if (el) el.textContent = text; }
+        function calibApplyEnabled() { var b = safeGet('calibApplyBtn'); if (b) b.disabled = !lastMeasurement; }
+        function calibShowCard() {
+            fetch('./calibration/card', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
+                showNotification(d.ok ? 'The card will appear on the frame shortly. Photograph it (3-8 photos).' : (d.error || 'Could not queue the card.'), d.ok ? 'success' : 'error');
+            }).catch(function () { showNotification('Network error', 'error'); });
+        }
+        function calibMeasure() {
+            var input = safeGet('calibration_photos');
+            var files = input ? input.files : null;
+            if (!files || files.length < 3) { showNotification('Please select 3-8 photos of the card', 'error'); return; }
+            if (files.length > 8) { showNotification('Please select at most 8 photos', 'error'); return; }
+            var fd = new FormData();
+            for (var i = 0; i < files.length; i++) { fd.append('photo', files[i]); }
+            fetch('./calibration/measure', { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (d) {
+                if (d.palette) {
+                    lastMeasurement = d; calibApplyEnabled();
+                    calibSetStatus('Measured ' + d.photos_used + ' photos on ' + (d.measured_at || 'unknown') + '. Review, then click Apply.');
+                    showNotification('Measured. Click Apply to store the palette.', 'success');
+                } else { showNotification(d.error || 'Measurement failed', 'error'); }
+            }).catch(function () { showNotification('Network error', 'error'); });
+        }
+        function calibApply() {
+            if (!lastMeasurement) { showNotification('Measure the card first', 'error'); return; }
+            fetch('./calibration/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lastMeasurement) })
+                .then(function (r) { return r.json(); }).then(function (d) {
+                    showNotification(d.ok ? 'Palette stored. Enable "Use measured palette" above, then Save.' : (d.error || 'Could not apply'), d.ok ? 'success' : 'error');
+                    calibLoadStatus();
+                }).catch(function () { showNotification('Network error', 'error'); });
+        }
+        function calibReset() {
+            fetch('./calibration/reset', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
+                showNotification(d.ok ? 'Calibration removed' : (d.error || 'Could not reset'), d.ok ? 'success' : 'error');
+                lastMeasurement = null; calibApplyEnabled(); calibLoadStatus();
+            }).catch(function () { showNotification('Network error', 'error'); });
+        }
+        function calibLoadStatus() {
+            fetch('./calibration').then(function (r) { return r.json(); }).then(function (d) {
+                if (d.has_measurement) { lastMeasurement = d; calibApplyEnabled(); calibSetStatus('Stored palette measured from ' + d.photos_used + ' photos on ' + (d.measured_at || 'unknown') + '.'); }
+                else { calibSetStatus('No measurement yet.'); }
+            }).catch(function () { /* offline status is non-fatal */ });
+        }
+        document.addEventListener('DOMContentLoaded', function () { calibLoadStatus(); });
 
         // Close on escape – the lightbox has priority, then the confirm modals
         document.addEventListener('keydown', function (e) {

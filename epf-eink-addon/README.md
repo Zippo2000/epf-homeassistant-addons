@@ -214,6 +214,20 @@ built-in workflow and says so in the log.
   ComfyUI-direct alike. It only decides whether the pipeline may draw a date — a photo without an
   EXIF date (ComfyUI generations, RAW files converted by `rawpy`) shows none either way.
 
+### Colour Calibration (settings page only)
+
+An optional, per-panel **colour calibration** replaces the built-in, hand-tuned 6-colour reference
+with one **measured from your own panel**. It is **off by default** and changes nothing until you
+measure and enable it — the firmware and the frame's wire format are untouched (only the per-pixel
+dithering thresholds move).
+
+- **How:** on the settings page open the **Panel Colour Calibration** card and click *Show card on
+  the frame*. Photograph the card that appears (3–8 photos, any orientation), then *Upload & measure*
+  and *Apply*. The result is stored in a per-panel `calibration.json` and hot-reloads.
+- **Enable:** the “Use measured palette” switch turns the measured palette on for every image
+  source.
+- **Revert:** *Reset* deletes the calibration and restores the built-in reference.
+
 ### Gallery (settings page only)
 
 **gallery_max_count**

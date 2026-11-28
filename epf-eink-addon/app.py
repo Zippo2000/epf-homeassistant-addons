@@ -44,6 +44,8 @@ from providers import (
     create_provider, resolve_prompt_variables, GenerationTracker
 )
 
+import calibration
+
 # =============== BUILD INFO (version & build time) ===============
 # Both values are DERIVED, never hand-maintained (see plans/findings.md §1):
 #   * BUILD_VERSION   <- env ADDON_VERSION (optional build-arg override),
@@ -118,15 +120,15 @@ try:
     load_scaled: Callable[[PILImage, int, str], PILImage] = cpy.load_scaled
     
     if hasattr(cpy, 'convert_image'):
-        def convert_image_floyd(img: PILImage, strength: float) -> ndarray:
-            return cpy.convert_image(img, '', strength)
+        def convert_image_floyd(img: PILImage, strength: float, palette: Optional[list] = None) -> ndarray:
+            return cpy.convert_image(img, '', strength, palette)
         FLOYD_AVAILABLE: bool = True
     else:
         FLOYD_AVAILABLE = False
     
     if hasattr(cpy, 'convert_image_atkinson'):
-        def convert_image_atkinson(img: PILImage, strength: float) -> ndarray:
-            return cpy.convert_image_atkinson(img, '', strength)
+        def convert_image_atkinson(img: PILImage, strength: float, palette: Optional[list] = None) -> ndarray:
+            return cpy.convert_image_atkinson(img, '', strength, palette)
         ATKINSON_AVAILABLE: bool = True
     else:
         ATKINSON_AVAILABLE = False
@@ -177,6 +179,9 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     # The panel is physically mounted upside down (180°): rotate both the web preview
     # and the frame buffer by 180° so the picture reads upright on the wall (2.6.9).
     'frame_flipped': _env_bool('FRAME_FLIPPED', False),
+    # Panel colour calibration switch (FR-038): global, source-independent, no add-on option.
+    # The measured values themselves live in calibration.json (same bind-mount), not here.
+    'calibration': {'on': False},
     'immich': {
         'url': os.getenv('IMMICH_URL', ''),
         'album': os.getenv('ALBUM_NAME', 'default_album'),
@@ -252,6 +257,29 @@ sleep_start_hour: int = current_config['immich']['sleep_start_hour']
 sleep_start_minute: int = current_config['immich']['sleep_start_minute']
 sleep_end_hour: int = current_config['immich']['sleep_end_hour']
 sleep_end_minute: int = current_config['immich']['sleep_end_minute']
+
+# =============== PANEL COLOUR CALIBRATION (FR-038) ===============
+# The runtime YAML only carries the switch; the measured palette lives in calibration.json.
+# active_palette is None when uncalibrated -> the ditherer uses its built-in reference
+# (byte-identical to the pre-calibration path, 7.1) and the repack uses the tuned palette.
+calibration_on: bool = False
+active_calibration: Dict[str, Any] = calibration.current()
+active_palette: Optional[List[Tuple[int, int, int]]] = None
+calibration_pending: bool = False
+
+
+def _refresh_calibration_state() -> None:
+    """Recompute the active palette from the runtime switch + the stored measurement."""
+    global calibration_on, active_calibration, active_palette
+    calibration_on = bool(current_config.get('calibration', {}).get('on', False))
+    active_calibration = calibration.current()
+    if calibration_on and active_calibration.get('palette'):
+        active_palette = [tuple(int(c) for c in row) for row in active_calibration['palette']]
+    else:
+        active_palette = None
+
+
+_refresh_calibration_state()
 
 # =============== API CONFIGURATION ===============
 api_key: Optional[str] = os.getenv('IMMICH_API_KEY')
@@ -511,9 +539,9 @@ def depalette_image(pixels: ndarray, pal: List[Tuple[int, int, int]]) -> ndarray
     indices[indices > 3] += 1
     return indices
 
-def convert_to_hex_format(image_data: PILImage) -> io.BytesIO:
+def convert_to_hex_format(image_data: PILImage, pal: Optional[List[Tuple[int, int, int]]] = None) -> io.BytesIO:
     pixels: ndarray = np.array(image_data)
-    indices: ndarray = depalette_image(pixels, palette)
+    indices: ndarray = depalette_image(pixels, pal if pal is not None else palette)
     height: int
     width: int
     height, width = indices.shape
@@ -607,14 +635,14 @@ def scale_img_in_memory(image: PILImage, target_width: int = 800, target_height:
     output_img: PILImage
     if dithering_method == 'floyd-steinberg' and FLOYD_AVAILABLE:
         logger.info(f"Using Floyd-Steinberg dithering: strength={strength}")
-        output_img = Image.fromarray(convert_image_floyd(enhanced_img, strength), mode='RGB')
+        output_img = Image.fromarray(convert_image_floyd(enhanced_img, strength, active_palette), mode='RGB')
     elif dithering_method == 'atkinson' and ATKINSON_AVAILABLE:
         logger.info(f"Using Atkinson dithering: strength={strength}")
-        output_img = Image.fromarray(convert_image_atkinson(enhanced_img, strength), mode='RGB')
+        output_img = Image.fromarray(convert_image_atkinson(enhanced_img, strength, active_palette), mode='RGB')
     else:
         if FLOYD_AVAILABLE:
             logger.warning(f"{dithering_method} not available, using Floyd-Steinberg")
-            output_img = Image.fromarray(convert_image_floyd(enhanced_img, strength), mode='RGB')
+            output_img = Image.fromarray(convert_image_floyd(enhanced_img, strength, active_palette), mode='RGB')
         else:
             raise RuntimeError("No dithering method available")
     
@@ -856,6 +884,7 @@ def update_app_config(new_config: Dict[str, Any]) -> None:
     global strength, display_mode, image_order, dithering_method, sleep_start_hour, sleep_end_hour, sleep_start_minute, sleep_end_minute
     global GALLERY_MAX_COUNT, GALLERY_RETENTION_DAYS, GALLERY_MAX_AGE_SECONDS
     global date_overlay, frame_orientation, frame_flipped
+    global calibration_on, active_calibration, active_palette
     
     if new_config is None or 'immich' not in new_config:
         logger.warning("Invalid config received, ignoring update")
@@ -875,6 +904,7 @@ def update_app_config(new_config: Dict[str, Any]) -> None:
     date_overlay = bool(new_config.get('date_overlay', True))
     frame_orientation = str(new_config.get('frame_orientation', 'landscape'))
     frame_flipped = bool(new_config.get('frame_flipped', False))
+    _refresh_calibration_state()
     sleep_start_hour = new_config['immich']['sleep_start_hour']
     sleep_end_hour = new_config['immich']['sleep_end_hour']
     sleep_start_minute = new_config['immich']['sleep_start_minute']
@@ -1103,6 +1133,8 @@ def settings() -> Any:
                                   or current_config.get('frame_orientation', 'landscape')),
             # physical 180° mounting (2.6.9); same keep-stored-on-silence rule as the others
             'frame_flipped': form_bool('frame_flipped', current_config.get('frame_flipped', False)),
+            # calibration switch (FR-038): global, source-independent, stored in the runtime YAML
+            'calibration': {'on': form_bool('calibration_on', current_config.get('calibration', {}).get('on', False))},
             'immich': {
                 'url': form_field('immich_url', 'url', current_config['immich']['url']),
                 'album': form_field('album_name', 'album', current_config['immich']['album']),
@@ -1226,6 +1258,17 @@ def process_and_download() -> Any:
     except Exception:
         pass
     
+    # Calibration card early-return (FR-038): after the battery header is read, before any
+    # photo is touched. The card shows the *reference* colours; the user photographs what
+    # the panel actually displays and measures that.
+    global calibration_pending
+    if calibration_pending:
+        calibration_pending = False
+        card: PILImage = calibration.calibration_card(palette)
+        hex_data: io.BytesIO = convert_to_hex_format(card, active_palette)
+        logger.info("Serving calibration card to ESP32")
+        return send_file(hex_data, mimetype='text/plain', as_attachment=True, download_name='frame.txt')
+    
     preview_bmp_path: str = os.path.join(photo_dir, 'latest.bmp')
     status_file: str = os.path.join(photo_dir, 'latest.status')
     
@@ -1238,7 +1281,7 @@ def process_and_download() -> Any:
                 logger.info("Serving pre-prepared photo to ESP32")
                 
                 bmp_image: PILImage = Image.open(preview_bmp_path)
-                hex_data: io.BytesIO = convert_to_hex_format(bmp_image)
+                hex_data: io.BytesIO = convert_to_hex_format(bmp_image, active_palette)
                 
                 processed_path: str = os.path.join(photo_dir, 'latest_processed.jpg')
                 delivered_path: str = os.path.join(photo_dir, 'latest_delivered.jpg')
@@ -1279,7 +1322,7 @@ def process_and_download() -> Any:
         
         preview_bmp_path = os.path.join(photo_dir, 'latest.bmp')
         bmp_image = Image.open(preview_bmp_path)
-        hex_data = convert_to_hex_format(bmp_image)
+        hex_data = convert_to_hex_format(bmp_image, active_palette)
         
         logger.info(f"Photo delivered on-the-fly (hex format) from {provider.get_source_name()}: {source_id}")
         
@@ -1299,6 +1342,71 @@ def process_and_download() -> Any:
     except Exception as e:
         logger.error(f"Error preparing photo: {e}", exc_info=True)
         return jsonify({'error': str(e)}), 500
+
+@bp.route('/calibration/card', methods=['POST'])
+def calibration_card_route() -> Any:
+    """Ask the frame to display the calibration card on its next /download poll (FR-038)."""
+    global calibration_pending
+    calibration_pending = True
+    logger.info("Calibration card requested; will be served on the next /download")
+    return jsonify({'ok': True, 'card': True})
+
+
+@bp.route('/calibration', methods=['GET'])
+def calibration_status() -> Any:
+    """Current calibration state: the switch, and the stored measurement when present."""
+    state = active_calibration or {}
+    return jsonify({
+        'enabled': bool(calibration_on),
+        'has_measurement': bool(state.get('palette')),
+        'palette': state.get('palette'),
+        'dot_gain': state.get('dot_gain', calibration.DEFAULT_DOT_GAIN),
+        'measured_at': state.get('measured_at'),
+        'photos_used': state.get('photos_used'),
+    })
+
+
+@bp.route('/calibration/measure', methods=['POST'])
+def calibration_measure() -> Any:
+    """Measure 3..8 photos of the card (multipart: repeated `photo` fields) (FR-039)."""
+    files = request.files.getlist('photo')
+    if not files:
+        return jsonify({'error': 'no calibration photos uploaded'}), 400
+    photos = []
+    for f in files:
+        try:
+            f.seek(0)
+            photos.append(calibration.open_photo(f))
+        except (OSError, ValueError, AttributeError) as e:
+            return jsonify({'error': f'could not open photo: {e}'}), 400
+    try:
+        result = calibration.measure(photos)
+    except calibration.CalibrationError as e:
+        return jsonify({'error': str(e)}), 400
+    return jsonify(result)
+
+
+@bp.route('/calibration/apply', methods=['POST'])
+def calibration_apply() -> Any:
+    """Store a measurement result into calibration.json (FR-038). The switch is separate."""
+    data = request.get_json(silent=True) or {}
+    if not data.get('palette') or len(data.get('palette', [])) != 6:
+        return jsonify({'error': 'palette must be six [r,g,b] values'}), 400
+    try:
+        saved = calibration.save(data)
+    except (OSError, TypeError, ValueError) as e:
+        return jsonify({'error': f'could not store calibration: {e}'}), 500
+    _refresh_calibration_state()
+    return jsonify({'ok': True, 'calibration': saved})
+
+
+@bp.route('/calibration/reset', methods=['POST'])
+def calibration_reset() -> Any:
+    """Remove the stored measurement; the panel falls back to the tuned reference."""
+    calibration.reset()
+    _refresh_calibration_state()
+    return jsonify({'ok': True})
+
 
 @bp.route('/preview-photo', methods=['GET'])
 def preview_photo() -> Any:

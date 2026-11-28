@@ -56,6 +56,7 @@ RUN python3 setup.py build_ext --inplace && \
 
 COPY app.py /app/
 COPY providers.py /app/
+COPY calibration.py /app/
 COPY config.yaml /app/
 COPY templates/ /app/templates/
 

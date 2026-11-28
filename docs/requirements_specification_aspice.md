@@ -68,6 +68,16 @@
 > settings page (runtime YAML) alone. The env/seed path is unchanged, so a legacy value in
 > `options.json` still seeds the first start. The catalogue now has **37 FRs**; the matching test
 > cases are **TC-FR-037** and the re-worded **TC-IFR-004** in EPF-TST-001.
+>
+> **Revision 2.9.0 (2026-11-28):** adds the **Panel Colour Calibration** feature (planned,
+> not yet implemented — see `plans/farbkalibrierung.md`): **FR-038 (Panel Colour Calibration —
+> Measured Palette)** and **FR-039 (Calibration Correction Mode)** plus the supporting
+> **IFR-006** (calibration photo formats), **NFR-011** (correction-table build memory),
+> **SEC-005** (calibration photos are not stored) and **PER-004** (correction-table build
+> time / hot-render cost). The catalogue now has **39 FR / 11 NFR / 6 IFR / 5 SEC / 4 PER**.
+> These are the first *planned* (not-yet-implemented) requirements in this document; their
+> matching test cases in EPF-TST-001 are **TC-FR-038 / TC-FR-039 / TC-IFR-006 /
+> TC-NFR-011 / TC-SEC-005 / TC-PER-004** (all **Not Executed / Planned**).
 
 ---
 
@@ -581,6 +591,34 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | **Priority** | High |
 | **Description** | The add-on SHALL separate its configuration channels at the "how to connect" vs "what to show how" boundary. **(1)** The manifest (`options:`/`schema:` in `config.yaml`) SHALL define only the 19 fields of IFR-004: the source selection, the credentials and endpoints of all three sources (Immich, ComfyUI via HA, ComfyUI direct), the seed parameters of the built-in ComfyUI workflow and of the named-workflow list, and `log_level`. **(2)** The 17 display/behaviour settings — `rotation_angle`, `color_enhance`, `contrast`, `dithering_strength`, `display_mode`, `image_order`, `dithering_method`, `date_overlay`, `frame_orientation`, `frame_flipped`, `gallery_max_count`, `gallery_retention_days`, `wakeup_interval`, `sleep_start_hour`, `sleep_start_minute`, `sleep_end_hour`, `sleep_end_minute` — SHALL **not** be defined in `options:` or `schema:`; the settings page (runtime YAML) SHALL be their single editing channel, taking effect by hot-reload without an add-on restart. **(3)** Removing a field from the schema SHALL NOT change the env/seed path: a legacy field present in `options.json` (manually set or stored by an older version) SHALL still seed the runtime YAML on the first start, and `run.sh`/`app.py` keep reading the matching environment variables. **(4)** The keys of `options:` and `schema:` SHALL be identical sets (manifest invariant). The existing secrets contract is unchanged: `immich_api_key` and `ha_api_token` are read from the options only and never written to the runtime YAML. |
 
+#### FR-038: Panel Colour Calibration (Measured Palette)
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | FR-038 |
+| **Title** | The add-on measures the six panel colours per panel and dithers against the measured palette (opt-in) |
+| **Priority** | High |
+| **Status** | Planned (2.9.0) |
+| **Description** | The system SHALL support an optional, per-panel **calibration** that replaces the static, hand-tuned colour reference with one **measured from the user's own panel**, without changing the firmware or the wire format. A global, source-independent runtime-YAML switch `calibration.on` (default `false`, seeded **only** by the settings page — **no** add-on option, per FR-037) controls it; when off the pipeline SHALL be **byte-identical** to the uncalibrated default (the tuned `epd_colors`/`palette` remain the dithering and repack reference). When on, the ditherer SHALL compare each pixel against the **measured 6-colour palette** and the repack SHALL use that same palette, so the wire colour-codes {0,1,2,3,5,6} (slot 4 unused) are **unchanged** and only the per-pixel decision thresholds move. The measured palette SHALL keep the fixed 6-colour order (`black, white, yellow, red, blue, green`) and SHALL work for **both** the Floyd-Steinberg and the Atkinson algorithm (the palette is algorithm-independent). **Measurement flow:** (1) the settings page may request `POST /calibration/card`, which makes the **next** `/download` poll return a one-shot **3×3 calibration card** (six solid colour cells + three checkerboard cells, 800×480, repacked through the existing hex/repack path) and then clears the flag; (2) the user photographs the card and uploads one or more photos (JPEG/PNG/WEBP/HEIF, IFR-006) with the four card corners marked (any order); (3) the server detects the card, computes per-cell median colours and a `dot_gain` (from the checkerboards), combines multiple photos by **median** and **rejects outliers** (≥ `OUTLIER`), returning a per-photo report (unrecognised / overexposed / too_dark / glare / unexpected); (4) `POST /calibration/apply` stores the result and `POST /calibration/reset` deletes it. The stored values (palette, `dot_gain`, `measured_at`, `photos_used`) live in a per-panel `calibration.json` in the git-ignored `config/` bind-mount. The uploaded photos SHALL be processed to bytes and **never stored** (SEC-005). A stored calibration SHALL be hot-reloaded through the watchdog (no add-on restart). |
+| **Input** | Settings-page actions; `POST /calibration/card`, `POST /calibration/measure` (photos + corners), `POST /calibration/apply`, `POST /calibration/reset`, `GET /calibration`; runtime YAML `calibration.on` / `calibration.palette` / `calibration.dot_gain` / `calibration.measured_at` / `calibration.photos_used` |
+| **Output** | The per-panel `calibration.json`; the dithered frame that uses the measured palette for both algorithms; the one-shot calibration card served via `/download` |
+| **Verification** | Test |
+| **Traceability** | `app.py` (calibration routes, `active_palette`, `/download` card branch), `calibration.py` (port: storage, `open_photo`, `measure`), `cpy.pyx` (additive `palette` parameter), `templates/settings.html` (calibration card), `tests/test_calibration.py` |
+
+#### FR-039: Calibration Correction Mode (Correction Table + dot_gain)
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | FR-039 |
+| **Title** | An optional per-pixel input pre-correction (correction table) with the dot_gain edge model, for Floyd and Atkinson |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0, phase 2) |
+| **Description** | Building on FR-038 (measured palette + `dot_gain`), the system SHALL provide additive dither **modes** `calibrated_floyd` and `calibrated_atkinson` that add a **per-pixel input pre-correction** so the panel shows correct **hue/chroma** (not just lightness), plus the **dot_gain edge model** (white↔colour dot leakage). For a chosen `(method, strength, palette, dot_gain, chroma, warmth, tint)` the system SHALL **pre-build a correction table**: forward-dither a 17³ grid of 40×40 patches with the **matching** Cython ditherer, model the panel's shown colour in CIELAB (chunked, memory-bounded, NFR-011), then invert with a damped **Gauss-Newton** and smooth the table. The table SHALL be built **once at Apply time** (not lazily at first frame) and held in a **bounded LRU cache** (max 4 entries). At render, the incoming image SHALL be pre-corrected by a single vectorized trilinear LUT call (`corrected = img + strength·(trilinear(table, img) − img)`) before the measured-palette dither, then repacked through the existing hex/repack path. Atkinson SHALL have its **own** table (matching Atkinson forward dither) so the default Atkinson path can also use it. With no table built (or `strength=0`) the mode SHALL fall back to FR-038 (measured palette only). |
+| **Input** | Dither-mode selection (`calibrated_floyd`/`calibrated_atkinson`); the calibration data of FR-038; correction parameters (`strength`, `chroma`, `warmth`, `tint`) |
+| **Output** | The LRU-cached correction table; the pre-corrected, dithered frame |
+| **Verification** | Test |
+| **Traceability** | `app.py` (table build/apply, LRU cache), `calibration.py` (NumPy Gauss-Newton port: `_panel_mean`, `_build_*_table`, `_trilinear`, `_lab`, `_smooth_table`), `cpy.pyx` (forward dither), `templates/settings.html` (correction card), `tests/test_calibration.py` |
+
 ---
 
 ### 3.2 Non-Functional Requirements (NFR)
@@ -685,6 +723,18 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | **Verification** | Inspection |
 | **Traceability** | `templates/settings.html` |
 
+#### NFR-011: Correction-Table Build Memory
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | NFR-011 |
+| **Title** | The correction-table build stays within HA host memory limits |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0) |
+| **Description** | Building a correction table (FR-039) processes a 17³ grid of 40×40 dither patches (4913 patches). The panel-mean and Gauss-Newton work SHALL be **chunked** so peak additional memory is bounded (target ≤ ~60 MB, ~1 GB hard ceiling), and the completed table SHALL be LRU-cached (max 4) so the working set does not grow unbounded. The build SHALL run at Apply time, not in the per-frame hot path. |
+| **Verification** | Analysis |
+| **Traceability** | `calibration.py` (chunked `_panel_mean` / Gauss-Newton) |
+
 ---
 
 ### 3.3 Interface Requirements (IFR)
@@ -744,6 +794,19 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | **Verification** | Test |
 | **Traceability** | `config.yaml:ports` |
 
+#### IFR-006: Calibration Photo Formats
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | IFR-006 |
+| **Title** | Accepted calibration photo formats |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0) |
+| **Description** | The calibration measurement endpoint SHALL accept calibration photos as **JPEG, PNG, WEBP and HEIF** (the same set the image pipeline already supports), uploaded as multipart/form-data. The four card corners SHALL be provided as width/height fractions (0..1) in **any** order (the solver tries all 8 placements). Photos are processed to in-memory bytes and **never written to disk** (SEC-005). |
+| **Protocol** | HTTP multipart/form-data |
+| **Verification** | Test |
+| **Traceability** | `calibration.py` (`open_photo`, `PHOTO_FORMATS`), `app.py` (`/calibration/measure` route) |
+
 ---
 
 ### 3.4 Security Requirements (SEC)
@@ -788,6 +851,18 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | **Verification** | Inspection |
 | **Traceability** | `app.py:requests calls` |
 
+#### SEC-005: Calibration Photos Are Not Stored
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | SEC-005 |
+| **Title** | Calibration photos are processed and discarded |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0) |
+| **Description** | Calibration photos uploaded for FR-038 SHALL be read into memory for the measurement and **SHALL NOT be written to disk** or logged in any persistent form; only the derived values (measured palette, `dot_gain`, `measured_at`, `photos_used`) are persisted in `calibration.json`. This keeps personal photographs (potentially of the user's home) out of the add-on's data directory. |
+| **Verification** | Test |
+| **Traceability** | `calibration.py` (`open_photo`/`measure` — no file write), `app.py` (`/calibration/measure` route) |
+
 ---
 
 ### 3.5 Performance Requirements (PER)
@@ -821,6 +896,18 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | **Description** | Configuration changes detected by the watchdog file observer SHALL be applied to the running application within 2 seconds of the YAML file modification. |
 | **Verification** | Test |
 | **Traceability** | `app.py:ConfigFileHandler` |
+
+#### PER-004: Correction-Table Build Time & Hot-Render Cost
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | PER-004 |
+| **Title** | Correction-table build is bounded and off the hot path; the hot render is near-zero overhead |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0) |
+| **Description** | A cold correction-table build (FR-039: 4913 Cython dither calls over 40×40 patches + NumPy panel-mean + Gauss-Newton + smoothing) SHALL complete in a bounded time (target ~5–15 s) and SHALL happen at Apply time, never in the per-frame path. A **hot** render with a cached table SHALL add only a single vectorized trilinear LUT pass (negligible relative to the existing dither), and the LRU cache SHALL keep the working set to ≤ 4 tables. |
+| **Verification** | Test |
+| **Traceability** | `app.py` (Apply-time build, LRU), `calibration.py`, `cpy.pyx` |
 
 ---
 
@@ -859,11 +946,6 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | FR-029 | providers.py:ComfyUIDirectProvider | Test | Implemented |
 | FR-030 | providers.py:resolve_prompt_variables | Test | Implemented |
 | FR-031 | app.py:generation_status, providers.py:GenerationTracker | Test | Implemented |
-| FR-027 | config.yaml, providers.py, app.py, templates/settings.html | Test | Implemented |
-| FR-028 | providers.py:ComfyUIHAProvider, app.py | Test | Implemented |
-| FR-029 | providers.py:ComfyUIDirectProvider | Test | Implemented |
-| FR-030 | providers.py:resolve_prompt_variables | Test | Implemented |
-| FR-031 | app.py:generation_status, providers.py:GenerationTracker | Test | Implemented |
 | FR-032 | app.py, templates/settings.html, tests/test_gallery_history.py | Test | Implemented |
 | FR-033 | providers.py, app.py, templates/settings.html, tests/test_providers.py, tests/test_functional.py | Test | Implemented |
 | FR-034 | app.py, run.sh, config.yaml, templates/settings.html, tests/test_functional.py | Test | Implemented |
@@ -880,8 +962,6 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | NFR-008 | settings.html | Test | Implemented |
 | NFR-009 | app.py | Inspection | Implemented |
 | NFR-010 | settings.html | Inspection | Implemented |
-| NFR-010 | settings.html | Inspection | Implemented |
-| NFR-009 | app.py | Inspection | Implemented |
 | IFR-001 | app.py | Test | Implemented |
 | IFR-002 | app.py | Test | Implemented |
 | IFR-003 | config.yaml, app.py | Test | Implemented |
@@ -894,6 +974,12 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | PER-001 | cpy.pyx | Test | Implemented |
 | PER-002 | run.sh | Test | Implemented |
 | PER-003 | app.py | Test | Implemented |
+| FR-038 | app.py, calibration.py, cpy.pyx, templates/settings.html, tests/test_calibration.py | Test | Planned (2.9.0) |
+| FR-039 | app.py, calibration.py, cpy.pyx, templates/settings.html, tests/test_calibration.py | Test | Planned (2.9.0) |
+| IFR-006 | calibration.py, app.py | Test | Planned (2.9.0) |
+| NFR-011 | calibration.py | Analysis | Planned (2.9.0) |
+| SEC-005 | calibration.py, app.py | Test | Planned (2.9.0) |
+| PER-004 | app.py, calibration.py, cpy.pyx | Test | Planned (2.9.0) |
 
 ---
 

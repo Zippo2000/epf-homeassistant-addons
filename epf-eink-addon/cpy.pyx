@@ -92,9 +92,16 @@ def load_scaled(image, angle, display_mode='fit', target_width=EPD_W, target_hei
     
     return img
 
-def convert_image(input_image, preview_path=None, dithering_strength=1.0):
+def convert_image(input_image, preview_path=None, dithering_strength=1.0, palette=None):
     cdef np.ndarray[np.uint8_t, ndim=3] img_array = np.array(input_image, dtype=np.uint8)
-    cdef double[:, :] epd_colors = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [1.0, 0.953, 0.220], [0.749, 0.0, 0.0], [0.392, 0.251, 1.0], [0.263, 0.541, 0.110]], dtype=np.float64)
+    cdef double[:, :] epd_colors
+    if palette is None:
+        # Default path: the hand-tuned reference, unchanged, so an uncalibrated
+        # render is byte-identical to before calibration existed.
+        epd_colors = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [1.0, 0.953, 0.220], [0.749, 0.0, 0.0], [0.392, 0.251, 1.0], [0.263, 0.541, 0.110]], dtype=np.float64)
+    else:
+        # Calibration (FR-038): a measured 6x3 palette in 0..255, normalised to 0..1.
+        epd_colors = (np.asarray(palette, dtype=np.float64) / 255.0).reshape(6, 3)
     cdef int height = img_array.shape[0]
     cdef int width = img_array.shape[1]
     cdef np.ndarray[np.uint8_t, ndim=3] pixels = np.zeros((height, width, 3), dtype=np.uint8)
@@ -172,9 +179,16 @@ cdef int closestColor_Atkinson(int r, int g, int b, double[:, :] epd_colors) nog
 cdef double sqDiff_Atkinson(double a, double b) nogil:
     return (a - b) * (a - b)
 
-def convert_image_atkinson(input_image, preview_path=None, dithering_strength=1.0):
+def convert_image_atkinson(input_image, preview_path=None, dithering_strength=1.0, palette=None):
     cdef np.ndarray[np.uint8_t, ndim=3] img_array = np.array(input_image, dtype=np.uint8)
-    cdef double[:, :] epd_colors = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [1.0, 0.953, 0.220], [0.749, 0.0, 0.0], [0.392, 0.251, 1.0], [0.263, 0.541, 0.110]], dtype=np.float64)
+    cdef double[:, :] epd_colors
+    if palette is None:
+        # Default path: the hand-tuned reference, unchanged, so an uncalibrated
+        # render is byte-identical to before calibration existed.
+        epd_colors = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [1.0, 0.953, 0.220], [0.749, 0.0, 0.0], [0.392, 0.251, 1.0], [0.263, 0.541, 0.110]], dtype=np.float64)
+    else:
+        # Calibration (FR-038): a measured 6x3 palette in 0..255, normalised to 0..1.
+        epd_colors = (np.asarray(palette, dtype=np.float64) / 255.0).reshape(6, 3)
     cdef int height = img_array.shape[0]
     cdef int width = img_array.shape[1]
     cdef np.ndarray[np.uint8_t, ndim=3] pixels = np.zeros((height, width, 3), dtype=np.uint8)

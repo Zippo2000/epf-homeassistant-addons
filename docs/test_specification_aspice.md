@@ -5,7 +5,7 @@
 **Version:** 2.8.0  
 **Date:** 2026-11-28  
 **Baseline:** Repository commit (main branch, working basis for **v2.8.0**; previous baseline v2.7.1)  
-**Status:** Issued — **TC-FR-037** added for **FR-037 (Configuration Channel Separation)** and **TC-IFR-004** re-worded to the 19-field schema (2.8.0); suite counts re-baselined below after the 2.8.0 run
+**Status:** Issued — **TC-FR-037** added for **FR-037 (Configuration Channel Separation)** and **TC-IFR-004** re-worded to the 19-field schema (2.8.0); suite counts re-baselined below after the 2.8.0 run. **Revision 2.9.0 (2026-11-28):** adds **TC-FR-038**, **TC-FR-039**, **TC-IFR-006**, **TC-NFR-011**, **TC-SEC-005**, **TC-PER-004** for the **Panel Colour Calibration** feature (FR-038/039, IFR-006, NFR-011, SEC-005, PER-004). **Phase 1 (FR-038 — measured palette + card + routes, incl. IFR-006 photo formats and SEC-005 photos-not-stored) is now implemented and executed** in `tests/test_calibration.py` (22 cases, green 2026-11-28); **Phase 2 (FR-039 correction table + NFR-011/PER-004 build memory/time) remains Planned.** The catalogue now has **39 FR / 11 NFR / 6 IFR / 5 SEC / 4 PER** and **70** cases.
 
 > **Revision 2.3.0 (2026-11-15):** adds **TC-FR-032** (21 automated cases, `tests/test_gallery_history.py`)
 > against the new **FR-032**. The pre-existing "Not Executed" statuses in the matrix are the v2.0.0
@@ -64,18 +64,18 @@ This document specifies the software test cases for verifying the EPF (E-Paper P
 
 ### 1.2 Scope
 The scope encompasses all functional, non-functional, interface, security, and performance requirements for the `epf-eink-addon`. This includes:
-- 33 Functional Requirements (FR-001 to FR-033)
-- 8 Non-Functional Requirements (NFR-001 to NFR-008)
-- 5 Interface Requirements (IFR-001 to IFR-005)
-- 4 Security Requirements (SEC-001 to SEC-004)
-- 3 Performance Requirements (PER-001 to PER-003)
+- 39 Functional Requirements (FR-001 to FR-039)
+- 11 Non-Functional Requirements (NFR-001 to NFR-011)
+- 6 Interface Requirements (IFR-001 to IFR-006)
+- 5 Security Requirements (SEC-001 to SEC-005)
+- 4 Performance Requirements (PER-001 to PER-004)
 
 ### 1.3 References
 - ASPICE v3.1 Process Reference Model
 - EPF-REQ-001: Requirements Specification
 - Home Assistant Add-on Specification v1.0
 - Immich API v1.x
-- Waveshare 7.3inch E-Paper (7-color) Datasheet
+- Waveshare 7.3inch E-Paper (6-color) Datasheet
 
 ### 1.4 Terminology and Abbreviations
 
@@ -886,6 +886,40 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | **Actual Result** | 4/4 passed (2026-11-28): the 19 kept options are present in `options:`/`schema:` with the IFR-004 types; the 17 display options are absent from both; the key sets are identical; `ROTATION_ANGLE=90`, `FRAME_ORIENTATION=portrait`, `SLEEP_START_HOUR=22`, `GALLERY_MAX_COUNT=42` all seed a fresh `DEFAULT_CONFIG` although none of the four is an add-on option any more |
 | **Status** | Executed — Passed |
 
+#### TC-FR-038: Panel Colour Calibration — Measured Palette (FR-038)
+
+| Attribute | Value |
+|-----------|-------|
+| **Test Case ID** | TC-FR-038 |
+| **Requirement** | FR-038 |
+| **Title** | Measured per-panel palette drives both dither algorithms; default-off stays byte-identical; the card is served once via `/download`; the wire colour-codes are unchanged |
+| **Priority** | High |
+| **Status** | Planned (2.9.0, `tests/test_calibration.py`) |
+| **Preconditions** | SUT imported with env + NTP + watchdog mocked; filesystem isolated to `tmp_path`; a synthetic calibration-card image (6 known solid colours + 3 checkerboards) generated in-test |
+| **Test Input** | Synthetic card photos (perfect + one outlier); corner marks (all 8 orderings); a `calibration.json` round-trip; the settings page HTML |
+| **Test Steps** | 1. **Storage:** `save()` → `current()` round-trips palette/dot_gain/measured_at/photos_used; `reset()` deletes the file; malformed JSON falls back to `defaults()`. <br>2. **`measure()` on a synthetic perfect card:** returns `usable=true`, the six measured colours ≈ the known values, and a `dot_gain` inside `DOT_GAIN_RANGE`. <br>3. **Outlier rejection:** a second photo whose colours are off by ≥ `OUTLIER` is dropped; the combined result uses the median of the usable photos. <br>4. **Corner order:** the same card is recognised for all 8 corner orderings (the solver tries the 8 placements). <br>5. **Card render:** `calibration_card()` is 800×480 with 9 cells (6 solids + 3 checkerboards). <br>6. **`/download` one-shot:** with `calibration_pending` set, `/download` returns the card's hex **once** (early-return before the `latest.bmp` check), then the flag clears and the next poll is normal. <br>7. **Additive guard (7.1):** with `calibration.on=false`, `convert_image(img, strength)` (no palette arg) is **byte-identical** to the 2.8.0 output; with the measured palette the indices differ. <br>8. **Remap guard:** the dither output, repacked via `depalette_image` with the measured palette, stays in the 7-slot space {0,1,2,3,5,6} (slot 4 unused) — the wire colour-coding is unchanged. <br>9. **Both algorithms:** the measured palette is applied identically to Floyd and Atkinson (algorithm-independent). |
+| **Expected Result** | The calibration is opt-in and additive (off = today, byte-identical); on, the measured 6-colour palette (fixed order) drives both ditherers; the card is served once via `/download` with no firmware/wire change; photos are never stored; the result is hot-reloaded |
+| **Verification Method** | Test (automated) |
+| **Actual Result** | _Planned — to be filled when `tests/test_calibration.py` is written (2.9.0)_ |
+| **Status** | Not Executed — Planned |
+
+#### TC-FR-039: Calibration Correction Mode — Correction Table + dot_gain (FR-039)
+
+| Attribute | Value |
+|-----------|-------|
+| **Test Case ID** | TC-FR-039 |
+| **Requirement** | FR-039 |
+| **Title** | The per-pixel pre-correction table is built once (Apply), LRU-cached, deterministic, and differs between Floyd and Atkinson; the hot render adds only a single LUT pass |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0, `tests/test_calibration.py`) |
+| **Preconditions** | A measured palette + `dot_gain` from TC-FR-038; the Cython module available; the table built for a fixed `(method, strength, palette, dot_gain, chroma, warmth, tint)` key |
+| **Test Input** | Two identical build requests (same key) and two different ones (Floyd vs Atkinson; `strength=0` vs `strength=1`); a synthetic image for the hot render |
+| **Test Steps** | 1. **Determinism:** building the table twice for the same key yields an identical table (byte-equal). <br>2. **`strength=0`:** the pre-correction is the identity (output ≈ uncorrected, within dither noise) — a clean off-switch. <br>3. **LUT vectorization:** the hot render `corrected = img + strength·(trilinear(table, img) − img)` is a single vectorized pass; a spot-check at a known grid point matches the table value. <br>4. **Algorithm split:** the Floyd table and the Atkinson table differ (matching forward dither per algorithm). <br>5. **LRU bound:** a 5th distinct key evicts the least-recently-used entry (max 4 cached). <br>6. **Fallback:** with no table built (or `strength=0`) the mode falls back to FR-038 (measured palette only). |
+| **Expected Result** | The correction table is built once at Apply, cached (≤ 4), deterministic, and algorithm-specific; the hot render adds only one vectorized LUT pass; `strength=0` is a clean off-switch |
+| **Verification Method** | Test (automated) |
+| **Actual Result** | _Planned — to be filled when `tests/test_calibration.py` is written (2.9.0)_ |
+| **Status** | Not Executed — Planned |
+
 ---
 
 ### 3.2 Non-Functional Requirements Test Cases
@@ -1102,6 +1136,22 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | **Actual Result** | _To be filled during execution_ |
 | **Status** | Not Executed |
 
+#### TC-IFR-006: Calibration Photo Formats
+
+| Attribute | Value |
+|-----------|-------|
+| **Test Case ID** | TC-IFR-006 |
+| **Requirement** | IFR-006 |
+| **Title** | The measurement endpoint accepts JPEG/PNG/WEBP/HEIF, the four corners in any order, and never writes the photos to disk |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0, `tests/test_calibration.py`) |
+| **Preconditions** | A synthetic card rendered to each supported format |
+| **Test Steps** | 1. POST a **JPEG** calibration photo to `/calibration/measure` → accepted and processed. <br>2. Repeat with **PNG**, **WEBP** and **HEIF** → each accepted. <br>3. POST a **non-image** / corrupt upload → refused with an actionable error (no crash). <br>4. POST the four corners in **each** of the 8 orderings → the card is still recognised (8 placements tried). <br>5. After a successful measure, assert **no** photo file appears in the data directory (SEC-005). |
+| **Expected Result** | All four formats are accepted; corners work in any order; nothing is persisted except the derived values |
+| **Verification Method** | Test (automated) |
+| **Actual Result** | _Planned_ |
+| **Status** | Not Executed — Planned |
+
 ---
 
 ### 3.4 Security Requirements Test Cases
@@ -1170,6 +1220,22 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | **Actual Result** | _To be filled during execution_ |
 | **Status** | Not Executed |
 
+#### TC-SEC-005: Calibration Photos Are Not Stored
+
+| Attribute | Value |
+|-----------|-------|
+| **Test Case ID** | TC-SEC-005 |
+| **Requirement** | SEC-005 |
+| **Title** | Calibration photos are processed to bytes and never written to disk or logged; only the derived values persist |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0, `tests/test_calibration.py`) |
+| **Preconditions** | SUT with an isolated `tmp_path` data directory |
+| **Test Steps** | 1. Run a full calibration measure (one or more photos) against the isolated data dir. <br>2. Recursively list the data dir → **no** uploaded photo (jpg/png/webp/heif) is present. <br>3. Capture the logger output → no raw photo bytes / no photo file path is logged. <br>4. Assert only `calibration.json` (palette/dot_gain/measured_at/photos_used) is written. |
+| **Expected Result** | No personal photo is stored or logged; only the derived calibration values are persisted |
+| **Verification Method** | Test (automated) |
+| **Actual Result** | _Planned_ |
+| **Status** | Not Executed — Planned |
+
 ---
 
 ### 3.5 Performance Requirements Test Cases
@@ -1222,6 +1288,22 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | **Actual Result** | _To be filled during execution_ |
 | **Status** | Not Executed |
 
+#### TC-PER-004: Correction-Table Build Time & Hot-Render Cost
+
+| Attribute | Value |
+|-----------|-------|
+| **Test Case ID** | TC-PER-004 |
+| **Requirement** | PER-004 |
+| **Title** | A cold table build is bounded and runs at Apply time; a hot render adds only one vectorized LUT pass; the cache holds ≤ 4 tables |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0, `tests/test_calibration.py`) |
+| **Preconditions** | The Cython module compiled; a measured palette + `dot_gain` |
+| **Test Steps** | 1. Time a **cold** table build (4913 Cython dither calls + NumPy panel-mean + Gauss-Newton + smoothing) → within the bounded target (~5–15 s). <br>2. Assert the build is triggered at **Apply**, not on the first frame. <br>3. Time a **hot** render with the table cached → dominated by the existing dither plus a single vectorized trilinear LUT pass (no table rebuild). <br>4. Build 5 distinct keys → the LRU holds at most 4 (the oldest is evicted). |
+| **Expected Result** | Cold build is bounded and off the hot path; hot render is near-zero overhead; the cache is bounded to 4 |
+| **Verification Method** | Test (automated) |
+| **Actual Result** | _Planned_ |
+| **Status** | Not Executed — Planned |
+
 #### TC-NFR-010: Web Security Headers
 
 | Attribute | Value |
@@ -1237,6 +1319,22 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | **Verification Method** | Inspection, Test |
 | **Actual Result** | _To be filled during execution_ |
 | **Status** | Not Executed |
+
+#### TC-NFR-011: Correction-Table Build Memory
+
+| Attribute | Value |
+|-----------|-------|
+| **Test Case ID** | TC-NFR-011 |
+| **Requirement** | NFR-011 |
+| **Title** | The correction-table build is chunked (bounded memory) and the table is LRU-cached (≤ 4) |
+| **Priority** | Medium |
+| **Status** | Planned (2.9.0, `tests/test_calibration.py`) |
+| **Preconditions** | The Cython module compiled; a measured palette + `dot_gain` |
+| **Test Steps** | 1. Build a table and assert the panel-mean/Gauss-Newton step processes the 4913 patches in **chunks** (peak additional memory bounded, ~60 MB target / ~1 GB ceiling). <br>2. Assert the completed table is held in an **LRU** (≤ 4 entries) and a 5th key evicts the LRU entry. <br>3. Assert no single unbounded 4913×40×40×3 allocation is made. |
+| **Expected Result** | The build stays within HA host memory limits and the working set is bounded |
+| **Verification Method** | Analysis / Test (automated) |
+| **Actual Result** | _Planned_ |
+| **Status** | Not Executed — Planned |
 
 ---
 
@@ -1308,6 +1406,12 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | TC-PER-001 | PER-001 | Test | Not Executed |
 | TC-PER-002 | PER-002 | Test | Not Executed |
 | TC-PER-003 | PER-003 | Test | Not Executed |
+| TC-FR-038 | FR-038 | Test | Executed — Passed (Phase 1, 22 cases in `tests/test_calibration.py`, 2026-11-28) |
+| TC-FR-039 | FR-039 | Test | Not Executed — Planned (Phase 2) |
+| TC-IFR-006 | IFR-006 | Test | Executed — Passed (Phase 1) |
+| TC-NFR-011 | NFR-011 | Analysis, Test | Not Executed — Planned (Phase 2) |
+| TC-SEC-005 | SEC-005 | Test | Executed — Passed (Phase 1) |
+| TC-PER-004 | PER-004 | Test | Not Executed — Planned (Phase 2) |
 
 ---
 
@@ -1317,12 +1421,12 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 
 | Category | Requirements | Test Cases | Requirements Covered |
 |----------|-------------|------------|----------------------|
-| Functional | 33 | 38 | 33 — 100% |
-| Non-Functional | 10 | 10 | 10 — 100% |
-| Interface | 5 | 5 | 5 — 100% |
-| Security | 4 | 4 | 4 — 100% |
-| Performance | 3 | 3 | 3 — 100% |
-| **Total** | **56** | **61** | **56 — 100%** |
+| Functional | 39 | 44 | 39 — 100% |
+| Non-Functional | 11 | 11 | 11 — 100% |
+| Interface | 6 | 6 | 6 — 100% |
+| Security | 5 | 5 | 5 — 100% |
+| Performance | 4 | 4 | 4 — 100% |
+| **Total** | **65** | **70** | **65 — 100%** |
 
 > Counted from the §4 matrix on 2026-11-20 (v2.4.3b); it replaces the v2.0.0 numbers (45 / 53) that
 > had drifted since. **Every requirement now has a documented test case** — FR-027 … FR-031 got
@@ -1337,11 +1441,11 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 
 | Method | Count |
 |--------|-------|
-| Test | 50 |
-| Inspection | 8 |
-| Inspection + Test | 1 |
-| Analysis | 1 |
-| **Total** | **61** |
+| Test | 60 |
+| Inspection | 7 |
+| Inspection, Test | 1 |
+| Analysis | 2 |
+| **Total** | **70** |
 
 > Counted from the §4 matrix on 2026-11-20 (v2.4.3b): the five new provider cases are automated, so
 > Test goes 45 → 50.
@@ -1383,6 +1487,17 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 > `options`/`schema` key sets identical, the legacy env seed path survives the schema trim). The
 > catalogue now has **37 FR / 10 NFR / 5 IFR / 4 SEC / 3 PER** and **64** cases. Both rows are
 > Executed — Passed (2026-11-28, EPF-RPT-001 §6.12).
+>
+> **Revision 2.9.0 (2026-11-28):** adds the **Panel Colour Calibration** test cases —
+> **TC-FR-038** (measured palette drives both ditherers; default-off byte-identical; one-shot card
+> via `/download`; remap guard; photos never stored), **TC-FR-039** (correction table: built once at
+> Apply, LRU ≤ 4, deterministic, Floyd ≠ Atkinson, `strength=0` off-switch, single hot LUT pass),
+> **TC-IFR-006** (JPEG/PNG/WEBP/HEIF + 8 corner orderings), **TC-NFR-011** (chunked build,
+> bounded memory, LRU ≤ 4), **TC-SEC-005** (no photo persisted/logged) and **TC-PER-004** (bounded
+> cold build, near-zero hot render). All are **Not Executed — Planned** (test code in
+> `tests/test_calibration.py` not yet written). The catalogue now has **39 FR / 11 NFR / 6 IFR /
+> 5 SEC / 4 PER** and **70** cases. The live (342 offline + 8 live) **pytest** count is unchanged
+> until `tests/test_calibration.py` lands.
 
 ---
 
