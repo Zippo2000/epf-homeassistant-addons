@@ -493,11 +493,6 @@
             </nav>
 
             <div class="sidebar-actions">
-                <button type="button" class="btn btn-primary" onclick="handleSubmitSave()">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
-                    Save
-                </button>
-                <button type="button" class="btn btn-ghost danger" onclick="showResetConfirmation()">Reset to Default</button>
                 <div class="sidebar-version">v{{ addon_version }}</div>
             </div>
         </aside>
@@ -592,6 +587,14 @@
                 <section id="tab-source" class="view">
                     <h2 class="view-title">Image Source</h2>
                     <p class="view-subtitle">Where the pictures come from. Fields marked <span class="channel-badge">runtime YAML</span> are edited here and hot-reloaded; fields marked <span class="channel-badge ha">HA option</span> come from the add-on options and <b>needs an add-on restart</b> to change.</p>
+
+                    <div class="actions-row">
+                        <button type="button" class="btn btn-primary" onclick="handleSubmitSave()">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                            Save
+                        </button>
+                        <button type="button" class="btn btn-ghost danger" onclick="showResetConfirmation('source')">Reset to Default</button>
+                    </div>
 
                     <div class="card">
                         <div class="card-body">
@@ -808,6 +811,14 @@
                     <h2 class="view-title">Display</h2>
                     <p class="view-subtitle">How the picture is framed, rotated and toned for the e-ink panel.</p>
 
+                    <div class="actions-row">
+                        <button type="button" class="btn btn-primary" onclick="handleSubmitSave()">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                            Save
+                        </button>
+                        <button type="button" class="btn btn-ghost danger" onclick="showResetConfirmation('display')">Reset to Default</button>
+                    </div>
+
                     <div class="card">
                         <div class="card-header">
                             <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
@@ -922,6 +933,14 @@
                     <h2 class="view-title">Schedule</h2>
                     <p class="view-subtitle">When the frame sleeps, wakes up and refreshes.</p>
 
+                    <div class="actions-row">
+                        <button type="button" class="btn btn-primary" onclick="handleSubmitSave()">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                            Save
+                        </button>
+                        <button type="button" class="btn btn-ghost danger" onclick="showResetConfirmation('schedule')">Reset to Default</button>
+                    </div>
+
                     <div class="card">
                         <div class="card-header">
                             <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
@@ -955,6 +974,14 @@
                 <section id="tab-gallery" class="view">
                     <h2 class="view-title">Gallery</h2>
                     <p class="view-subtitle">Every shot the add-on has handled — original, processed and what the frame actually shows. The archive is capped by the options below.</p>
+
+                    <div class="actions-row">
+                        <button type="button" class="btn btn-primary" onclick="handleSubmitSave()">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                            Save
+                        </button>
+                        <button type="button" class="btn btn-ghost danger" onclick="showResetConfirmation('gallery')">Reset to Default</button>
+                    </div>
 
                     <div class="card">
                         <div class="card-header">
@@ -1009,7 +1036,7 @@
     <div id="confirmModal" class="modal-overlay" aria-hidden="true">
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
             <h3 id="confirmTitle">Reset settings?</h3>
-            <p>This resets every setting on this page to its default value. The image source stays selected. This cannot be undone.</p>
+            <p>This resets the <b id="confirmScope">section</b> settings to their default values. The other sections stay untouched. This cannot be undone.</p>
             <div class="modal-actions">
                 <button type="button" class="btn btn-ghost" onclick="cancelReset()">Cancel</button>
                 <button type="button" class="btn btn-primary" style="background:var(--error);box-shadow:none" onclick="confirmReset()">Reset</button>
@@ -1470,7 +1497,7 @@
             if (valueEl) valueEl.textContent = slider.value;
         }
 
-        // Form Submit — called from the Save button in the sidebar (no <form submit> needed)
+        // Form Submit — called from the Save button of each settings tab (no <form submit> needed)
         function handleSubmitSave() {
             var form = safeGet('settingsForm');
             if (!form) return;
@@ -1560,82 +1587,100 @@
                     showNotification('Error saving settings: ' + error.message, 'error');
                 });
         }
-        // Reset
-        function showResetConfirmation() {
+        // Reset (per section, 2.7.1): each settings tab carries its own Save / Reset row, and a
+        // reset only touches the fields of that tab — the other sections stay untouched.
+        var RESET_SECTIONS = {
+            source: [
+                ['image_source', 'immich'],
+                ['immich_url', 'http://localhost'],
+                ['album_name', ''],
+                ['ha_url', ''],
+                ['comfyui_entity_id', ''],
+                ['comfyui_direct_url', ''],
+                ['comfyui_workflow_json', ''],
+                ['comfyui_prompt', ''],
+                ['comfyui_negative_prompt', ''],
+                ['comfyui_width', '800'],
+                ['comfyui_height', '480'],
+                ['comfyui_seed', '-1'],
+                ['comfyui_max_generations', '50'],
+                ['comfyui_checkpoint', ''],
+                ['active_workflow', '']
+            ],
+            display: [
+                ['frame_orientation', 'portrait'],
+                ['frame_flipped', 'disabled'],
+                ['rotation_angle', '0'],
+                ['display_mode', 'fill'],
+                ['image_order', 'random'],
+                ['date_overlay', 'enabled'],
+                ['dithering_method', 'atkinson']
+            ],
+            schedule: [
+                ['wakeup_interval', '1440'],
+                ['sleep_start_hour', '23'],
+                ['sleep_start_minute', '0'],
+                ['sleep_end_hour', '6'],
+                ['sleep_end_minute', '0']
+            ],
+            gallery: [
+                ['gallery_max_count', '50'],
+                ['gallery_retention_days', '7']
+            ]
+        };
+        // Sliders live in the Display section; their value bubbles must be refreshed on reset.
+        var RESET_SECTION_SLIDERS = { display: ['color_enhance', 'contrast', 'dithering_strength'] };
+        var RESET_SECTION_TITLES = { source: 'Image Source', display: 'Display', schedule: 'Schedule', gallery: 'Gallery' };
+        var pendingResetSection = null;
+
+        function showResetConfirmation(section) {
+            if (!section || !RESET_SECTIONS[section]) {
+                showNotification('Unknown reset section: ' + section, 'error');
+                return;
+            }
+            pendingResetSection = section;
+            var scope = safeGet('confirmScope');
+            if (scope) scope.textContent = RESET_SECTION_TITLES[section];
             var modal = safeGet('confirmModal');
             if (modal) modal.style.display = 'flex';
         }
 
         function cancelReset() {
+            pendingResetSection = null;
             var modal = safeGet('confirmModal');
             if (modal) modal.style.display = 'none';
         }
 
+        // The Image Source section owns the named workflow slots: a reset clears every field
+        // of every slot (a slot with content but no name is refused at save time anyway).
+        function clearWorkflowSlots() {
+            document.querySelectorAll('.wf-slot').forEach(function (slot) {
+                slot.querySelectorAll('input, textarea').forEach(function (el) { el.value = ''; });
+            });
+        }
+
         function confirmReset() {
-            var imageSource = safeGet('image_source');
-            var url = safeGet('immich_url');
-            var album = safeGet('album_name');
-            var haUrl = safeGet('ha_url');
-            var comfyuiPrompt = safeGet('comfyui_prompt');
-            var comfyuiNegativePrompt = safeGet('comfyui_negative_prompt');
-            var comfyuiWidth = safeGet('comfyui_width');
-            var comfyuiHeight = safeGet('comfyui_height');
-            var comfyuiSeed = safeGet('comfyui_seed');
-            var comfyuiMaxGens = safeGet('comfyui_max_generations');
-            var comfyuiDirectUrl = safeGet('comfyui_direct_url');
-            var comfyuiWorkflow = safeGet('comfyui_workflow_json');
-            var rotation = safeGet('rotation_angle');
-            var displayMode = safeGet('display_mode');
-            var imageOrder = safeGet('image_order');
-            var dithering = safeGet('dithering_method');
-            var frameOrientation = safeGet('frame_orientation');
-            var frameFlipped = safeGet('frame_flipped');
+            var section = pendingResetSection;
+            pendingResetSection = null;
+            var modal = safeGet('confirmModal');
+            if (modal) modal.style.display = 'none';
+            if (!section || !RESET_SECTIONS[section]) return;
 
-            if (imageSource) imageSource.value = 'immich';
-            if (url) url.value = 'http://localhost';
-            if (album) album.value = '';
-            if (haUrl) haUrl.value = '';
-            if (comfyuiPrompt) comfyuiPrompt.value = '';
-            if (comfyuiNegativePrompt) comfyuiNegativePrompt.value = '';
-            if (comfyuiWidth) comfyuiWidth.value = '800';
-            if (comfyuiHeight) comfyuiHeight.value = '480';
-            if (comfyuiSeed) comfyuiSeed.value = '-1';
-            if (comfyuiMaxGens) comfyuiMaxGens.value = '50';
-            if (comfyuiDirectUrl) comfyuiDirectUrl.value = '';
-            if (comfyuiWorkflow) comfyuiWorkflow.value = '';
-            if (rotation) rotation.value = '0';
-            if (displayMode) displayMode.value = 'fill';
-            if (imageOrder) imageOrder.value = 'random';
-            if (dithering) dithering.value = 'atkinson';
-            if (frameOrientation) frameOrientation.value = 'portrait';
-            if (frameFlipped) frameFlipped.value = 'disabled';
-
-            var sliderIds = ['color_enhance', 'contrast', 'dithering_strength'];
-            sliderIds.forEach(function (id) {
+            RESET_SECTIONS[section].forEach(function (pair) {
+                var el = safeGet(pair[0]);
+                if (el) el.value = pair[1];
+            });
+            (RESET_SECTION_SLIDERS[section] || []).forEach(function (id) {
                 var sliderEl = safeGet(id);
                 if (sliderEl) {
                     sliderEl.value = SLIDER_DEFAULTS[id];
                     updateSliderValue(sliderEl);
                 }
             });
-
-            var sleepStartH = safeGet('sleep_start_hour');
-            var sleepStartM = safeGet('sleep_start_minute');
-            var sleepEndH = safeGet('sleep_end_hour');
-            var sleepEndM = safeGet('sleep_end_minute');
-            var wakeup = safeGet('wakeup_interval');
-
-            if (sleepStartH) sleepStartH.value = '23';
-            if (sleepStartM) sleepStartM.value = '0';
-            if (sleepEndH) sleepEndH.value = '6';
-            if (sleepEndM) sleepEndM.value = '0';
-            if (wakeup) wakeup.value = '1440';
+            if (section === 'source') clearWorkflowSlots();
 
             updateSourceVisibility();
             showNotification('Settings reset to default! Click Save to apply.', 'success');
-
-            var modal = safeGet('confirmModal');
-            if (modal) modal.style.display = 'none';
         }
 
         // Notification

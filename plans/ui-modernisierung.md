@@ -479,3 +479,43 @@ Steht jetzt als Hilfetext unter dem Feld.
 Settings-Roundtrip durch YAML + Hot-Reload, POST ohne Feld behält den Wert, Seite zeigt den gespeicherten
 Zustand) → L0 **199**, L1 **8**. Produktions-Image mit echtem Immich-Foto: ON zeichnet und loggt
 `Date overlay: …`, OFF zeichnet nicht (Report §6.6).
+
+---
+
+## 11. Save/Reset pro Untermenü statt in der Sidebar (2.7.1)
+
+**Auftrag (Nutzer):** der Save- und „Reset to Default“-Button wandern aus der linken Leiste in
+die jeweiligen Untermenüs; ein Reset setzt **nur** die dort hinterlegten Einstellungen zurück.
+
+**Umsetzung (nur `templates/settings.html`, kein Server-Code):**
+- Sidebar: beide Buttons entfernt, es bleibt Navigation + Versionszeile.
+- Jeder der vier Settings-Tabs (Image Source / Display / Schedule / Gallery) bekommt oben eine
+  `.actions-row` mit **Save** (derselbe `handleSubmitSave()` — das Formular bleibt ein einziges
+  `<form>`, ein Save speichert also weiterhin die ganze Seite) und **Reset to Default**
+  (`showResetConfirmation('source'|'display'|'schedule'|'gallery')`).
+- Der Reset ist jetzt **abschnittsgebunden**: `RESET_SECTIONS` (id → Default) pro Tab,
+  `RESET_SECTION_SLIDERS` für die drei Display-Regler (Value-Bubble wird mit aktualisiert),
+  der Image-Source-Tab leert zusätzlich alle Named-Workflow-Slots (`clearWorkflowSlots()`).
+  Die Reset-Werte entsprechen exakt dem alten globalen Reset (nur der Umfang hat sich geändert,
+  `frame_orientation` bleibt wie bisher auf `portrait`, Immich-URL auf `http://localhost`).
+- Bestätigungs-Modal: der betroffene Abschnitt wird jetzt namentlich angezeigt
+  (`#confirmScope`, z. B. „Display“), Text: „…The other sections stay untouched.“
+- `showResetConfirmation()` ohne/ mit unbekanntem Abschnitt verweigert (Error-Toast), statt
+  still weiterzulaufen; `cancelReset()` rückt `pendingResetSection` zurück.
+
+**Tests:** drei neue Fälle in `tests/test_ui_visual.py` (`test_reset_scoped_to_section`,
+`test_each_settings_tab_has_save_and_reset`, `test_sidebar_has_no_save_or_reset`) +
+`clearWorkflowSlots` in der JS-Funktionsliste → L0 jetzt **345** offline (12 skipped).
+
+**Grenzen:** Save speichert weiterhin die gesamte Seite (ein Formular, Server-Regel „fehlendes
+Feld behält den gespeicherten Wert“ bleibt intakt); „Reset &amp; sofort speichern“ gibt es bewusst
+nicht (der Browser-Abnahme-Reserve aus Punkt 5 oben bleibt erhalten).
+
+---
+
+## 12. Version 2.7.1
+
+Der Abschnits-Reset ist **nach** dem 2.7.0-Bump gelandet — 2.7.0 ist bereits in installs draußen,
+und HA vergleicht nur die Manifest-Zahl, nicht Tags. Ohne Bump wäre die Änderung unsichtbar
+geblieben (genau die Falle aus AGENTS.md §Gotchas, 2.4.3b-Vorfall). Deshalb: **2.7.1** im selben
+Commit wie die Änderung, kein Code nach dem Bump mehr.

@@ -554,6 +554,48 @@ class TestModals:
         assert 'Reset settings?' in html
         assert 'onclick="cancelReset()"' in html
         assert 'onclick="confirmReset()"' in html
+        # 2.7.1: the modal names the section it will reset and promises the others stay untouched
+        assert 'id="confirmScope"' in html
+        assert 'stay untouched' in html
+
+    def test_reset_scoped_to_section(self, client_with_mocks):
+        """2.7.1: the JS reset only touches the fields of the confirmed section (RESET_SECTIONS)."""
+        html = _html_of(client_with_mocks)
+        assert 'RESET_SECTIONS' in html
+        for section in ('source', 'display', 'schedule', 'gallery'):
+            assert re.search(rf'\b{section}\s*:', html)
+        # unknown sections are refused instead of silently doing nothing
+        assert 'Unknown reset section' in html
+
+    def test_each_settings_tab_has_save_and_reset(self, client_with_mocks):
+        """2.7.1: Save/Reset moved from the sidebar into each settings tab, scoped to it."""
+        html = _html_of(client_with_mocks)
+        form_start = html.index('id="settingsForm"')
+        form_end = html.rindex('</form>')
+        form_html = html[form_start:form_end]
+        for section in ('source', 'display', 'schedule', 'gallery'):
+            section_start = form_html.index(f'id="tab-{section}"')
+            bounds = {
+                'source': form_html.index('id="tab-display"'),
+                'display': form_html.index('id="tab-schedule"'),
+                'schedule': form_html.index('id="tab-gallery"'),
+                'gallery': len(form_html),
+            }[section]
+            section_html = form_html[section_start:bounds]
+            assert 'onclick="handleSubmitSave()"' in section_html, \
+                f"Save button missing from the {section} tab"
+            assert f"showResetConfirmation('{section}')" in section_html, \
+                f"reset button missing from the {section} tab"
+
+    def test_sidebar_has_no_save_or_reset(self, client_with_mocks):
+        """2.7.1: the sidebar only carries navigation, the version and nothing else."""
+        html = _html_of(client_with_mocks)
+        sidebar_start = html.index('<aside class="sidebar">')
+        sidebar_end = html.index('</aside>')
+        sidebar_html = html[sidebar_start:sidebar_end]
+        assert 'handleSubmitSave' not in sidebar_html
+        assert 'showResetConfirmation' not in sidebar_html
+        assert 'class="sidebar-version"' in sidebar_html
 
     def test_clear_confirm_modal(self, client_with_mocks):
         html = _html_of(client_with_mocks)
@@ -697,6 +739,7 @@ class TestJSFunctions:
         'showResetConfirmation',
         'cancelReset',
         'confirmReset',
+        'clearWorkflowSlots',
         'showNotification',
         'toggleWfSlot',
         'escapeAttr',
