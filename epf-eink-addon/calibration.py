@@ -58,7 +58,13 @@ CLIPPED: float = 0.98
 # only rejects a genuinely unreadable (near-black) shot — not a dim-but-visible panel (FR-040).
 MIN_WHITE: float = 0.20
 #: A solid cell's sample spread must stay below this (linear) or a reflection/glare is assumed.
-GLARE: float = 0.15
+#: A solid-cell spread (90th-10th percentile) above this flags glare; it is a soft warning
+#: (reported in the UI) that does NOT by itself make a photo unusable -- the median is robust to
+#: a glare spot, so a mildly-glary but otherwise-correct photo still contributes (FR-040).
+GLARE: float = 0.22
+#: Problem tokens that make a photo unusable (the palette is not reliable). 'glare' is deliberately
+#: NOT here -- it is a soft warning the median survives, so a mildly-glary photo still counts.
+_BLOCKING = ('overexposed', 'too_dark', 'unexpected')
 #: A photo whose six solid cells deviate at most this far (CIELAB) from the PURE reference is
 # still a valid card. A real Spectra-6 panel legitimately differs from the built-in reference by
 # ~40-55 CIELAB (that is what calibration measures), so this is a loose catastrophic-misread guard,
@@ -399,18 +405,22 @@ def _read_photo(lin: np.ndarray, corners: Optional[np.ndarray]) -> Dict[str, Any
             rel[('red', 'white')] = float((cells['checker_rw'][0] / white).mean())
             lab = _lab(rel_vec)
             diff = float(np.sqrt(((lab - _expected_lab()) ** 2).sum(axis=-1)).mean())
-            # Orientation score (FR-040, colour-independent): the three checkerboards are drawn at
-            # three distinct spatial frequencies (black/white finest, red/white medium,
-            # yellow/blue coarsest) and cells['checker_*'] always read those three in card
-            # coordinates, so the correct placement maximises the in-order margin
-            # (fbw-frw)+(frw-fyb). This breaks every 90-degree rotation and the left-right mirror
-            # at once and, unlike the CIELAB fit to the PURE reference, does not depend on the
-            # palette -- so it stays right for exactly the non-PURE panels calibration is for.
-            fbw = cells['checker_bw'][3] or 0.0
-            frw = cells['checker_rw'][3] or 0.0
-            fyb = cells['checker_yb'][3] or 0.0
-            fmargin = (fbw - frw) + (frw - fyb)
-            candidates.append((fmargin, -diff, diff, rel, cells))
+            # Orientation key (FR-040, palette-agnostic): on ANY panel the white cell is the
+            # BRIGHTEST solid region and the black cell the DARKEST, independent of the palette
+            # (a CIELAB fit to the PURE reference fails for exactly the non-PURE panels calibration
+            # is for, and checkerboard spatial frequency is noise-dominated on a real e-paper
+            # photo, so neither is used to fix orientation). Only the correctly-oriented placement
+            # has white at its brightest AND black at its darkest; score each placement by how
+            # strongly that holds -- it fixes rotation and the left-right mirror at once.
+            lumv = {}
+            for n in NAMES:
+                srgb = _to_srgb(np.clip(cells[n][0], 0.0, 1.0))
+                lumv[n] = float(0.2126 * srgb[0] + 0.7152 * srgb[1] + 0.0722 * srgb[2])
+            w = lumv['white']; b = lumv['black']
+            others_max = max(lumv[n] for n in NAMES if n != 'white')
+            others_min = min(lumv[n] for n in NAMES if n != 'black')
+            orient = (w - others_max) + (others_min - b)
+            candidates.append((orient, -diff, diff, rel, cells))
     if not candidates:
         report['problems'].append('unrecognised')
         return report
@@ -459,7 +469,11 @@ def measure(photos: List[Any], corners: Optional[List[Optional[np.ndarray]]] = N
             lin = _to_linear(np.clip(arr, 0, 1.0))
         c = None if corners is None else corners[i]
         rep = _read_photo(lin, c)
-        usable = rep['palette'] is not None and not rep['problems']  # a clean read, no problem token
+        # A photo contributes when its palette is reliable: the reference white is in range and the
+        # recognition fit is sane. 'glare' (a cell's spread is wide) is a soft warning only -- the
+        # median is robust to a glare spot, so such a photo still counts (FR-040). Blocking tokens
+        # are overexposed / too_dark / unexpected (a missing palette means auto_failed/corners too).
+        usable = rep['palette'] is not None and not any(t in _BLOCKING for t in rep['problems'])
         if usable:
             photos_used += 1
             rep['excluded'] = False

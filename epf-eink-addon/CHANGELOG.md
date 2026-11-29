@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.11.2] - 2026-12-01
+
+### Fixed — calibration works on **real** photos: correct orientation, non-blocking glare, working corner-marking (FR-040)
+Field testing on the real Spectra-6 panel (a framed card photographed on a textured wall, 90°
+rotated) showed calibration was not producing a usable palette. Three defects are fixed:
+
+- **Orientation key is now brightness-extreme, not checkerboard-frequency.** The 2.11.1 key ranked
+  the three checkerboards by spatial frequency, but a real e-paper photo's fine checkerboard loses
+  its transitions under the measurement blur and glare, so the frequency ordering was unreliable and
+  the colours came back in the wrong cells. The new key uses a rule that holds on **any** panel,
+  including non-PURE ones: **the white cell is the brightest and the black cell the darkest solid
+  region** — only the correctly-oriented placement satisfies both at once, so it fixes rotation and
+  the left-right mirror together, independent of the palette (a CIELAB fit to the PURE reference
+  cannot, which is exactly the non-PURE case calibration exists for).
+- **Glare is a soft warning, not a hard block.** A cell with a wide spread (a glare spot) used to
+  mark the whole photo unusable even when its median colour was still correct; now only
+  `overexposed` / `too_dark` / `unexpected` disqualify a photo, so a mildly-glary but otherwise
+  good photo still contributes to the median.
+- **The manual corner-marking modal now actually renders the photo.** It used a `blob:` object URL
+  that fails to load inside the HA ingress panel (showing a broken-image icon and leaving "0 of 4
+  corners placed"); it now uses a base64 data URL (always loads) and constrains the height so a
+  portrait photo fits the modal.
+
+Verified end to end on the user's three real photos: the auto path now yields a usable palette
+(with only `glare` notes, where 2.11.1 gave `auto_failed`/`unexpected`), and the manual path
+(4 clicked corners) yields `usable=true` with all six colours in the correct cells.
+
 ## [2.11.1] - 2026-12-01
 
 ### Fixed — real-panel calibration: correct dark colours + robust orientation (FR-040)

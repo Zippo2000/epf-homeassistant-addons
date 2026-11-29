@@ -110,8 +110,8 @@ signature (§8)
 
 | Metric | Value |
 |--------|-------|
-| **Total Test Cases** | **397** (389 offline + 8 opt-in live) |
-| **Passed** | **397** — 389 offline (L0, 2026-12-01) **+ 8 live against a real Immich and a real ComfyUI (L1, 2026-11-27, §6.10)** |
+| **Total Test Cases** | **398** (390 offline + 8 opt-in live) |
+| **Passed** | **398** — 390 offline (L0, 2026-12-01) **+ 8 live against a real Immich and a real ComfyUI (L1, 2026-11-27, §6.10)** |
 | **Failed** | 0 |
 | **Skipped** | 0 in the combined view (the L0 run skips the 8 live cases by design plus 4 Docker-integration cases that need a running container; the live cases are executed in the L1 run) |
 | **Pass Rate** | 100% |
@@ -190,11 +190,12 @@ signature (§8)
 |-------|-------|--------|--------|-----------|
 | The 19 kept options present & typed (IFR-004); the 17 display options absent from `options:`/`schema:`; `options`/`schema` key sets identical; legacy env values still seed `DEFAULT_CONFIG` (the schema trim changes no code path) | **4** | **4** | **0** | **100%** |
 
-**Total: 397 collected — 389 passed offline + 4 Docker-integration + 8 live skipped in the L0 run;
-the 8 live cases pass in the L1 run (§6.1, re-run green 2026-11-27, §6.10) → 397/397, 0 failed (100 %).**
+**Total: 398 collected — 390 passed offline + 4 Docker-integration + 8 live skipped in the L0 run;
+the 8 live cases pass in the L1 run (§6.1, re-run green 2026-11-27, §6.10) → 398/398, 0 failed (100 %).**
 (The per-file breakdown tables below were last fully re-counted at an earlier baseline; the 2.9.0–2.11.x
-calibration track is additive and the 2.11.1 delta is **+1** offline case (`test_real_panel_palette_is_usable`),
-which is what moves the offline total from 388 → 389.)
+calibration track is additive and the 2.11.1/2.11.2 deltas add **2** offline cases
+(`test_real_panel_palette_is_usable` and `test_rotated_nonpure_panel_orientation`), which is what moves
+the offline total from 388 → 390.)
 
 ---
 

@@ -807,3 +807,43 @@ Karten-Ecken im Modal). **L0: 389 passed / 13 skipped (grün).** Release v2.11.1
 `Stand` v2.11.1 + Fallzahl 389/397 + `AGENTS.md` + `docs/test_report_aspice.md`-Totale — alles im
 gleichen Commit. **Kein Wire/Provider-Change, kein Firmware-Change** (Farbcodes `{0,1,2,3,5,6}`, 6-Farben-
 Invariant, `palette=None` byte-identisch).
+
+---
+
+## 15.16 v2.11.2 — Kalibrierung funktioniert auf **reale** Fotos (Protokoll)
+
+**Ausgang:** Feldtest an der echten Spectra-6 (gerahmte Karte, 90° gedreht, auf texturiertem
+Wand-/Holz-Hintergrund) lieferte mit 2.11.1 **keine verwertbare Palette**.
+
+**Drei Defekte, drei Fixes:**
+
+1. **Orientierungs-KEY.** Der 2.11.1er Frequenz-Key (Schachbretter nach Raumfrequenz ordnen) bricht auf
+   einem echten e-paper-Foto: das **feine** Schachbrett (12 px) verliert nach dem Mess-Blur (σ≈1.9) einen
+   Großteil seiner Übergänge (Transition-Zahl ~104 → ~57), sodass die Frequenz-Reihenfolge
+   `bw > rw > yb` unzuverlässig/umgekehrt ist → die 6 Farben kommen in die **falschen Zellen**. Fix:
+   **Helligkeits-Extrem-Key** — auf *jedem* Panel (auch non-PURE) ist die **Weiß-Zelle die hellste** und
+   die **Schwarz-Zelle die dunkelste** solide Region. Nur die korrekt orientierte Permutation erfüllt
+   beides zugleich → bricht Rotation **und** Spiegel auf einen Schlag, **palettenunabhängig** (genau das,
+   was die CIELAB-vs-PURE-Fit *nicht* kann). Auswahl bleibt Ranking (bestes `(orient_score, -fit)`); der
+   CIELAB-Fit bricht nur noch Nahe-Unentschieden. Regression:
+   `test_rotated_nonpure_panel_orientation` (90°-rotierte non-PURE-Karte → korrekte Palette).
+2. **Glare wird weiche Warnung, kein Hard-Fail.** Eine Zelle mit weiter Streuung (Glare-Punkt) markierte
+   bisher das ganze Foto als unbrauchbar, auch wenn ihr Median-Farbwert korrekt war. Jetzt
+   disqualifizieren nur `overexposed`/`too_dark`/`unexpected` (`_BLOCKING`); `glare` wird im UI gemeldet,
+   zählt aber trotzdem in den Median. (`GLARE` 0.15 → 0.22, seltener Spurious-Notes.)
+3. **Modal-Bild rendert jetzt.** Der manuelle Ecken-Modus zeigte ein kaputtes Bild (`blob:`-Object-URL,
+   lädt im HA-Ingress-Panel nicht → „0 of 4 corners placed“). Fix: **base64-Data-URL** (FileReader, lädt
+   immer) + `max-height:62vh`, damit ein Hochform-Foto ins Modal passt.
+
+**Verifikation an den 3 echten Fotos:** **Auto-Pfad** liefert jetzt eine verwertbare Palette (nur
+`glare`-Notes; bei 2.11.1 war es `auto_failed`/`unexpected`), weil die Karte beinahe den ganzen Rahmen
+füllt und der Offset-Grid trotzdem „Weiß=hellste/Schwarz=dunkelste“ trifft; **Manueller Pfad** (4 Klicks)
+liefert `usable=True` mit allen 6 Farben in den richtigen Zellen. **L0: 390 passed / 13 skipped (grün)**
+(398 gesamt = 390 offline + 8 live).
+
+**Release v2.11.2** (Patch, Bugfix): `config.yaml` → 2.11.2, `CHANGELOG`, `FR-040`/`TC-FR-040`
+(Helligkeits-Extrem-Key, glare nicht-blockierend, Modal-Data-URL), `TESTSPEC`/`ANALYSE` `Stand` v2.11.2,
+Fallzahl 390/398, `AGENTS.md`, `docs/test_report_aspice.md`-Totale — alles im selben Commit.
+**Kein Wire/Provider/Firmware-Change** (Farbcodes `{0,1,2,3,5,6}`, 6-Farben-Invariant, `palette=None`
+byte-identisch). L1/L3: unverändert (nur Eingangsseite); **L1 vor dem Tag-Schnitt re-fahren**
+(last-bearing Gate).

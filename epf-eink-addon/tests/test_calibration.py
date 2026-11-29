@@ -240,9 +240,10 @@ class TestCalibrationGeometry:
         """A real Spectra-6 panel's six colours deviate ~50 CIELAB from the built-in PURE reference
         (that deviation IS what calibration measures). Such a non-PURE card -- framed on a wall and
         photographed, the normal case -- must still read as usable with the right palette, not be
-        blocked as 'unexpected'/'too_dark'. Regression for the 2.11.1 real-panel thresholds and the
-        colour-independent checkerboard-frequency orientation key (a non-PURE palette is the case the
-        CIELAB-vs-PURE tiebreak cannot resolve)."""
+        blocked as 'unexpected'/'too_dark'. Regression for the 2.11.1/2.11.2 real-panel thresholds and
+        the palette-agnostic brightness-extreme orientation key (the white cell is the brightest and the
+        black cell the darkest solid region on ANY panel -- a rule the CIELAB-vs-PURE fit cannot give for
+        a non-PURE palette, and the checkerboard-frequency score cannot survive on a real e-paper photo)."""
         real = [(82, 52, 58), (165, 175, 172), (178, 165, 0),
                 (108, 55, 40), (60, 90, 150), (61, 88, 70)]  # a dimmed, warm, chroma-shifted panel
         rng = np.random.RandomState(0)
@@ -262,6 +263,25 @@ class TestCalibrationGeometry:
             + str([p['problems'] for p in result['photos']])
         for got, want in zip(result['palette'], real):
             assert _close(got, want, tol=18), f"measured {got} != real panel {want}"
+
+    def test_rotated_nonpure_panel_orientation(self, cal_home):
+        """A 90-degree-rotated card of a NON-PURE panel (the real-world case): the CIELAB-vs-PURE fit
+        cannot disambiguate the rotation here, but the brightness-extreme key can -- the white cell is
+        the brightest and the black cell the darkest solid region in any orientation. Guards the
+        2.11.2 orientation key against a palette that is not PURE."""
+        real = [(82, 52, 58), (165, 175, 172), (178, 165, 0),
+                (108, 55, 40), (60, 90, 150), (61, 88, 70)]
+        photo = calibration.calibration_card(real).rotate(90, expand=True)
+        canvas = Image.new('RGB', (900, 1100), (160, 150, 130))
+        ox, oy = (900 - photo.width) // 2, (1100 - photo.height) // 2
+        canvas.paste(photo, (ox, oy))
+        corners = np.array([[ox, oy], [ox + photo.width, oy],
+                            [ox + photo.width, oy + photo.height], [ox, oy + photo.height]], float)
+        lin = calibration._to_linear(np.clip(np.asarray(canvas) / 255.0, 0, 1.0))
+        rep = calibration._read_photo(lin, corners)
+        assert rep['palette'] is not None, f"rotated non-PURE card must read: {rep['problems']}"
+        for got, want in zip(rep['palette'], real):
+            assert _close(got, want, tol=18), f"orientation wrong on non-PURE panel: {got} != {want}"
 
 
 # =============== FR-038 route contract ===============

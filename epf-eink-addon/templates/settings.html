@@ -1110,7 +1110,7 @@
             <p class="small-text">Pick the photo, then <b>click the four corners</b> of the calibration card on it (any order). Use this when the card is in a frame or behind glass and automatic detection fails.</p>
             <select id="cornerPhotoSelect" class="form-control"></select>
             <div id="cornerImgWrap" style="position:relative;display:inline-block;max-width:100%;margin:8px 0;cursor:crosshair;border:1px solid var(--border)">
-                <img id="cornerImg" alt="Calibration card photo" style="display:block;max-width:100%;pointer-events:none">
+                <img id="cornerImg" alt="Calibration card photo" style="display:block;max-width:100%;max-height:62vh;margin:0 auto;pointer-events:none">
             </div>
             <p id="cornerHint" class="small-text">0 of 4 corners placed.</p>
             <div class="modal-actions">
@@ -1861,14 +1861,20 @@
             calibCornerCorners = [];
             calibCornerIndex = index;
             calibUpdateCornerHint();
-            if (!calibFiles[index]) return;
+            var file = calibFiles[index];
+            if (!file) { var h0 = safeGet('cornerHint'); if (h0) h0.textContent = 'No photo to show.'; return; }
             var img = safeGet('cornerImg'); if (!img) return;
             img.onload = function () {
                 calibCornerDims = { w: img.naturalWidth, h: img.naturalHeight };
                 calibUpdateCornerHint();
             };
-            if (img.src) URL.revokeObjectURL(img.src);
-            img.src = URL.createObjectURL(calibFiles[index]);
+            // A base64 data URL (not an object URL) so the photo always renders -- blob: URLs can
+            // fail to load inside the HA ingress panel, which is exactly why the modal otherwise shows
+            // only a broken-image icon and the corners cannot be marked (FR-040).
+            var reader = new FileReader();
+            reader.onload = function () { img.src = reader.result; };
+            reader.onerror = function () { var h1 = safeGet('cornerHint'); if (h1) h1.textContent = 'Could not load the photo.'; };
+            reader.readAsDataURL(file);
         }
         function calibCloseCornerModal() {
             var m = safeGet('cornerModal'); if (m) { m.classList.remove('open'); m.style.display = 'none'; }
