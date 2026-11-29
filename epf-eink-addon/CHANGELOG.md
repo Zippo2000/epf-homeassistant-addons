@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.11.1] - 2026-12-01
+
+### Fixed — real-panel calibration: correct dark colours + robust orientation (FR-040)
+Two defects found on the **real** Spectra-6 panel (the offline suite used the PURE reference
+palette, which masked both) are fixed:
+
+- **The measured palette was reported through a broken sRGB inverse.** `_to_srgb` reused the
+  sRGB→linear threshold (`0.04045`) instead of the linear→sRGB one (`0.0031305`), so every dark
+  channel took the `12.92*c` branch and read ~30 units too bright (a black cell came back as a
+  blue-grey). A new `_SRGB_PIECE_INV` constant fixes the round-trip, so the measured palette is
+  true sRGB again — the colours the dither actually compares against (FR-038 accuracy).
+- **Orientation was being fixed by a CIELAB fit to the built-in PURE reference**, which is
+  unreliable for exactly the non-PURE panels calibration is for (it can silently swap two colours).
+  The three checkerboards are now drawn at **three distinct spatial frequencies** (black/white
+  finest, red/white medium, yellow/blue coarsest) and the measurement **ranks** the 8 corner
+  placements by how cleanly they read those in order. This key is colour-independent and in card
+  coordinates, so it fixes rotation **and** mirror at once, regardless of the panel's actual
+  colours (FR-040). A `test_real_panel_palette_is_usable` regression guards it.
+- **Thresholds tuned for a dim, real panel:** reference-white floor `MIN_WHITE` `0.50 → 0.20` and
+  the recognition floor `UNRECOGNISED` `25 → 75` CIELAB (a real panel legitimately sits ~50 from
+  PURE); both keep over/under-exposure detection for the PURE card. No config/UI change; the
+  uncalibrated path (`palette=None`) is byte-identical as before.
+
 ## [2.11.0] - 2026-11-30
 
 ### Changed — calibration measurement is now geometric (FR-040); fixes the framed-card 400

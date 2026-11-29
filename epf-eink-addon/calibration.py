@@ -54,11 +54,16 @@ CARD_LAYOUT: Tuple[Tuple[str, ...], ...] = (
 #: considered overexposed (a photographed panel white rarely reaches 1.0; only a clipped one does).
 CLIPPED: float = 0.98
 #: The reference-white cell must read at least this bright (linear) or the photo is underexposed.
-MIN_WHITE: float = 0.50
+# A photographed e-paper white in indoor light typically reads ~0.35-0.45 linear, so this floor
+# only rejects a genuinely unreadable (near-black) shot — not a dim-but-visible panel (FR-040).
+MIN_WHITE: float = 0.20
 #: A solid cell's sample spread must stay below this (linear) or a reflection/glare is assumed.
 GLARE: float = 0.15
-#: A solid cell may differ at most this far (CIELAB) from the reference colour it should be.
-UNRECOGNISED: float = 25.0
+#: A photo whose six solid cells deviate at most this far (CIELAB) from the PURE reference is
+# still a valid card. A real Spectra-6 panel legitimately differs from the built-in reference by
+# ~40-55 CIELAB (that is what calibration measures), so this is a loose catastrophic-misread guard,
+# not a tolerance; coverage + glare are the real "is this a card" discriminators (FR-040).
+UNRECOGNISED: float = 75.0
 #: A photo whose solid-cell palette drifts this far (CIELAB, per colour) from the multi-photo
 #: median is an outlier and dropped from the average.
 OUTLIER: float = 8.0
@@ -203,7 +208,10 @@ def calibration_card(palette: Optional[List[Tuple[int, int, int]]] = None) -> "I
             name = CARD_LAYOUT[r][c]
             if name.startswith('checker_'):
                 col_a, col_b = {'checker_bw': (p[0], p[1]), 'checker_rw': (p[3], p[1]), 'checker_yb': (p[2], p[4])}[name]
-                _checkerboard(rect, card, colours=(col_a, col_b))
+                # three distinct spatial frequencies (fine/medium/coarse): a colour-independent
+                # key the measurement uses to fix the card's orientation (FR-040).
+                size = {'checker_bw': 12, 'checker_rw': 20, 'checker_yb': 40}[name]
+                _checkerboard(rect, card, cell=size, colours=(col_a, col_b))
             else:
                 _fill([rect], p[list(NAMES).index(name)], card)
     return card
@@ -290,7 +298,9 @@ def _auto_corners(lin: np.ndarray) -> Optional[np.ndarray]:
 def _cells(lin: np.ndarray, blurred: np.ndarray, H: np.ndarray, coverage: float = 0.5) -> Dict[str, Tuple]:
     """Read the central core of each of the 9 grid cells through homography ``H`` (card-unit
     0..1 -> photo px); a cell counts when >=``coverage`` of its sample points are in-frame
-    (FR-040 partial coverage). Returns ``{name: (median|None, coverage, spread|None)}``."""
+    (FR-040 partial coverage). Returns ``{name: (median|None, coverage, spread|None, freq|None)}``
+    where ``freq`` is a spatial-frequency score (higher for a finer checkerboard) used to fix
+    orientation."""
     W, Hh = lin.shape[1], lin.shape[0]
     offs = np.linspace(0.5 - CELL_CORE / 2, 0.5 + CELL_CORE / 2, SAMPLES)
     out: Dict[str, Tuple] = {}
@@ -300,16 +310,26 @@ def _cells(lin: np.ndarray, blurred: np.ndarray, H: np.ndarray, coverage: float 
             du, dv = np.meshgrid(offs, offs)
             P = np.column_stack([(c + du.ravel()) / 3.0, (r + dv.ravel()) / 3.0, np.ones(du.size)])
             Q = (H @ P.T).T  # [x,y,1] -> H @ [x,y,1] (DLT column-vector convention)
-            x = np.round(Q[:, 0] / Q[:, 2]).astype(int)
-            y = np.round(Q[:, 1] / Q[:, 2]).astype(int)
+            x = np.round(Q[:, 0] / Q[:, 2]).astype(int).reshape(du.shape)
+            y = np.round(Q[:, 1] / Q[:, 2]).astype(int).reshape(du.shape)
             valid = (x >= 0) & (x < W) & (y >= 0) & (y < Hh)
             cov = float(valid.mean())
             if cov < coverage or not valid.any():
-                out[name] = (None, cov, None)
+                out[name] = (None, cov, None, None)
                 continue
-            vals = blurred[y[valid], x[valid]]
+            xs = np.clip(x, 0, W - 1)
+            ys = np.clip(y, 0, Hh - 1)
+            grid = blurred[ys, xs]  # (SAMPLES,SAMPLES,3); edge points clamped into the frame
+            vals = grid[valid]
             spread = float((np.percentile(vals, 90, axis=0) - np.percentile(vals, 10, axis=0)).max())
-            out[name] = (np.median(vals, axis=0), cov, spread)
+            # Frequency = number of horizontal luminance transitions across the cell (a finer
+            # checker has more of them); independent of amplitude and pixel scale, so it orders
+            # the three checkerboards cleanly (FR-040 orientation key).
+            lum = grid.mean(axis=2)                       # (SAMPLES, SAMPLES)
+            d = lum - lum.mean(axis=1, keepdims=True)    # row-centred
+            trans = (np.abs(np.diff(np.sign(d), axis=1)) > 0).sum()
+            freq = float(trans)
+            out[name] = (np.median(vals, axis=0), cov, spread, freq)
     return out
 
 
@@ -355,7 +375,7 @@ def _read_photo(lin: np.ndarray, corners: Optional[np.ndarray]) -> Dict[str, Any
     blurred = _blur(lin, max(1.0, ppd))
     card_pts = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
     pts = _around(np.asarray(corners, dtype=np.float64))
-    best: Optional[Tuple[float, Dict[str, float], Dict[str, Tuple]]] = None
+    candidates: List[Tuple[float, float, float, Dict[str, float], Dict[str, Tuple]]] = []
     for start in range(4):
         for turn in (1, -1):
             placed = pts[[(start + turn * i) % 4 for i in range(4)]]
@@ -379,13 +399,24 @@ def _read_photo(lin: np.ndarray, corners: Optional[np.ndarray]) -> Dict[str, Any
             rel[('red', 'white')] = float((cells['checker_rw'][0] / white).mean())
             lab = _lab(rel_vec)
             diff = float(np.sqrt(((lab - _expected_lab()) ** 2).sum(axis=-1)).mean())
-            if best is None or diff < best[0]:
-                best = (diff, rel, cells)
-    if best is None:
+            # Orientation score (FR-040, colour-independent): the three checkerboards are drawn at
+            # three distinct spatial frequencies (black/white finest, red/white medium,
+            # yellow/blue coarsest) and cells['checker_*'] always read those three in card
+            # coordinates, so the correct placement maximises the in-order margin
+            # (fbw-frw)+(frw-fyb). This breaks every 90-degree rotation and the left-right mirror
+            # at once and, unlike the CIELAB fit to the PURE reference, does not depend on the
+            # palette -- so it stays right for exactly the non-PURE panels calibration is for.
+            fbw = cells['checker_bw'][3] or 0.0
+            frw = cells['checker_rw'][3] or 0.0
+            fyb = cells['checker_yb'][3] or 0.0
+            fmargin = (fbw - frw) + (frw - fyb)
+            candidates.append((fmargin, -diff, diff, rel, cells))
+    if not candidates:
         report['problems'].append('unrecognised')
         return report
-    _, rel, cells = best
-    report['fit'] = best[0]
+    # most-in-frequency-order wins; the CIELAB fit only breaks near-ties (both palette-dependent).
+    _, _, diff, rel, cells = max(candidates, key=lambda t: (t[0], t[1]))
+    report['fit'] = diff
     abs_vec = np.stack([cells[n][0] for n in NAMES])  # (6,3) absolute linear means, panel index order
     srgb = _to_srgb(np.clip(abs_vec, 0.0, 1.0))
     report['palette'] = [[int(round(c)) for c in np.clip(row * 255.0, 0, 255)] for row in srgb]
@@ -401,10 +432,8 @@ def _read_photo(lin: np.ndarray, corners: Optional[np.ndarray]) -> Dict[str, Any
         report['problems'].append('too_dark')
     if report['glare'] > GLARE:
         report['problems'].append('glare')
-    for n in NAMES:
-        if best[0] > UNRECOGNISED:
-            report['problems'].append('unexpected')
-            break
+    if diff > UNRECOGNISED:
+        report['problems'].append('unexpected')
     return report
 
 
@@ -489,6 +518,11 @@ NEUTRAL_TABLE: Dict[str, float] = {'strength': 1.0, 'chroma': 1.0, 'warmth': 0.0
 
 #: sRGB 0..1 -> linear light 0..1.
 _SRGB_PIECE = 0.04045
+# Linear-light threshold for the inverse transform (linear -> sRGB); note it is NOT the same
+# value as the sRGB -> linear threshold (0.04045). Using 0.04045 here silently inflates every
+# dark channel (a linear value in 0.003..0.04 takes the 12.92*c branch instead of the power
+# branch), which is exactly the class of bug that made a dark card colour read as a midtone.
+_SRGB_PIECE_INV = 0.0031305
 
 
 def _to_linear(c: np.ndarray) -> np.ndarray:
@@ -502,7 +536,7 @@ def _to_srgb(c: np.ndarray) -> np.ndarray:
     The measured palette must be reported in sRGB (what the dither's reference colours are),
     not as linear light, or a midtone reads ~30 units too low."""
     c = np.asarray(c, dtype=np.float64)
-    return np.where(c <= _SRGB_PIECE, 12.92 * c, 1.055 * c ** (1.0 / 2.4) - 0.055)
+    return np.where(c <= _SRGB_PIECE_INV, 12.92 * c, 1.055 * c ** (1.0 / 2.4) - 0.055)
 
 
 # Linear sRGB -> CIE XYZ (D65) matrix and the D65 white point, for the CIELAB conversions.

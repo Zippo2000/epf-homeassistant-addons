@@ -56,7 +56,7 @@ Der zentrale Designgedanke bleibt identisch zum Ursprung — **Trennung von Bere
 Dazu: **`/health`** (quellen-unabhängig), **Prepare/Deliver-Entkopplung** (Foto vorher vorbereiten,
 später liefern), **Preview-Galerie**, **Dark Mode**, **CSP-Härtung** und ein **ASPICE-Doku- &
 Test-Paket** (39 FR + 11 NFR + 6 IFR + 5 SEC + 4 PER; **381** vollständig gemoockte Pytest-Fälle,
-Stand v2.11.0, dazu 8 Live-Fälle im opt-in-Tier).
+Stand v2.11.1, dazu 8 Live-Fälle im opt-in-Tier).
 
 **Ergebnis:** Frame-Refresh im Sekundenbereich, minimale Geräte-Leistung, und — neu — die Möglichkeit,
 den Rahmen mit **KI-generierten Bildern** zu betreiben, die sich per Prompt-Vorlage an

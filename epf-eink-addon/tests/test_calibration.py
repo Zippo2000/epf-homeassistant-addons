@@ -236,6 +236,33 @@ class TestCalibrationGeometry:
         result = calibration.measure([dim, dim, dim])
         assert result['usable'] is False
 
+    def test_real_panel_palette_is_usable(self, cal_home):
+        """A real Spectra-6 panel's six colours deviate ~50 CIELAB from the built-in PURE reference
+        (that deviation IS what calibration measures). Such a non-PURE card -- framed on a wall and
+        photographed, the normal case -- must still read as usable with the right palette, not be
+        blocked as 'unexpected'/'too_dark'. Regression for the 2.11.1 real-panel thresholds and the
+        colour-independent checkerboard-frequency orientation key (a non-PURE palette is the case the
+        CIELAB-vs-PURE tiebreak cannot resolve)."""
+        real = [(82, 52, 58), (165, 175, 172), (178, 165, 0),
+                (108, 55, 40), (60, 90, 150), (61, 88, 70)]  # a dimmed, warm, chroma-shifted panel
+        rng = np.random.RandomState(0)
+        card = calibration.calibration_card(real)
+        base = np.asarray(card, np.float64) * 0.95 + rng.uniform(0, 3, np.asarray(card).shape)
+        photo = Image.fromarray(np.clip(base, 0, 255).astype('uint8'))
+        # frame it: a beige wall around the 800x480 card (the usual photographed-on-a-wall setup)
+        canvas = Image.new('RGB', (1000, 760), (160, 150, 130))
+        ox, oy = (1000 - photo.width) // 2, (760 - photo.height) // 2
+        canvas.paste(photo, (ox, oy))
+        corners = [np.array([[ox, oy], [ox + photo.width, oy],
+                             [ox + photo.width, oy + photo.height], [ox, oy + photo.height]], float)] * 3
+        photos = [Image.fromarray((np.asarray(canvas, np.float64) + rng.uniform(0, 3, np.asarray(canvas).shape)).clip(0, 255).astype('uint8'))
+                  for _ in range(3)]
+        result = calibration.measure(photos, corners)
+        assert result['usable'] is True, f"a real (non-PURE) panel must be calibratable: " \
+            + str([p['problems'] for p in result['photos']])
+        for got, want in zip(result['palette'], real):
+            assert _close(got, want, tol=18), f"measured {got} != real panel {want}"
+
 
 # =============== FR-038 route contract ===============
 def _card_jpeg(palette):

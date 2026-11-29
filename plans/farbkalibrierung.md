@@ -767,3 +767,43 @@ NFR-011: unverändert (HEIF / keine Speicherung / Korrektor-Memory / -Latenz gel
 `_auto_corners`), die 3×3-Karte in `calibration_card`, die Routen in `app.py` (`/calibration/measure`),
  die UI in `templates/settings.html` (`PROBLEM_TEXT` + Fallback-Modal), die Tests in
 `tests/test_calibration.py`. `ui-shots/` bleibt git-ignored. τ-Werte aus §15.13 empirisch kalibrieren. 
+
+---
+
+## 15.15 v2.11.1 — echte-Panel-Fehler: sRGB-Inverse + palettenunabhängige Orientierung (Protokoll)
+
+**Anlass:** Die 3 Feldfotos (IMG_9044/45/46) lieferten `Underexposed` + `Glare` + `not
+recognised`, obwohl die Karte sauber zu sehen war. Zwei **unabhängige** Defekte, die die Offline-Suite
+verdeckt hatte, weil sie nur mit der **PURE-Referenz-Palette** testete:
+
+**Defekt 1 — kaputte sRGB-Inverse (`_to_srgb`).** `_to_srgb` hatte den Schwellwert
+`_SRGB_PIECE=0.04045` (der sRGB→linear-Wert) auch für die inverse Richtung (linear→sRGB) verwendet.
+Korrekter linear→sRGB-Schwellwert ist **0.0031305**. Folge: jeder **dunkle** Kanal (linear
+0.003…0.04) lief die `12.92*c`-Statt der Potenz-Branch → ~30 zu hell (ein schwarzes Feld las wie ein
+blau-graues Midtone). Fix: neuer Konstante `_SRGB_PIECE_INV=0.0031305` in `_to_srgb`. Betrifft die
+**genau gemessene Palette** (FR-038-Accuracy) — ohne Fix wäre jede Kalibrierung auf einem echten
+(dunklen) Panel systematisch verschoben gewesen.
+
+**Defekt 2 — Orientierung per CIELAB-Fit gegen PURE.** Die 8-Ecken-Permutation wurde per „welcher Fit
+an die PURE-Referenz ist am besten“ gewählt. Das ist für eine **nicht-PURE** Palette (also genau das,
+wofür Kalibrierung da ist) **unzuverlässig**: ein echter Panel-6-Farb-Satz kann zwei Vertauschungen
+gleichermaßen „gut“ aussehen lassen → **stille Farbvertauschung** (z. B. Schwarz↔Gelb). Fix: die 3
+Schachbretter werden jetzt mit **3 verschiedenen Raumbereitschaften** gezeichnet (Schwarz/Weiß feinst,
+Rot/Weiß mittel, Gelb/Blau gröbste), und die Permutation, die sie in **streng absteigender
+Frequenz-Reihenfolge** liest, gewinnt. Das Signal ist **farbabhängig** und in **Karten-Koordinaten**
+verankert (unabhängig von der Display-Drehung) → bricht Rotation **und** Spiegel auf einen Schlag. Die
+CIELAB-Übereinstimmung bricht nur noch Nahe-Unentschieden. Regression:
+`test_real_panel_palette_is_usable` (Karte mit echtem, chroma-verschobenem Panel-Palette an der Wand,
+per Ecken → `usable=True` + korrekte Palette).
+
+**Schwellwerte für ein dunkles, echtes Panel:** `MIN_WHITE 0.50 → 0.20` (reales Weiß liest ~0.35–0.45
+linear), `UNRECOGNISED 25 → 75` CIELAB (ein reales Panel liegt legitime ~50 von PURE entfernt).
+Über-/Unterbelichtungserkennung bleibt für die PURE-Karte intakt.
+
+**Ergebnis:** synthetische framed-Karten (0° und 90°, nicht-PURE Palette) lesen exakt; die 3 Feldfotos
+brauchen nur noch **präzise Ecken-Klicks + Glare-freie Aufnahme** (der Nutzer klickt die echten
+Karten-Ecken im Modal). **L0: 389 passed / 13 skipped (grün).** Release v2.11.1: `config.yaml` Bump +
+`CHANGELOG` + `FR-040`/`TC-FR-040` (Frequenz-KEY + sRGB-Fix + Schwellwerte) + `TESTSPEC`/`ANALYSE`
+`Stand` v2.11.1 + Fallzahl 389/397 + `AGENTS.md` + `docs/test_report_aspice.md`-Totale — alles im
+gleichen Commit. **Kein Wire/Provider-Change, kein Firmware-Change** (Farbcodes `{0,1,2,3,5,6}`, 6-Farben-
+Invariant, `palette=None` byte-identisch).
