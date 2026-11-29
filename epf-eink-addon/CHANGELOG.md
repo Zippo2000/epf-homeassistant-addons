@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.12.2] - 2026-12-02
+### Improved — grouped “Next photo” panels on the Dashboard
+- The *Original* and *Processed* preview panels are now visually grouped in a single container with a shared **“Next photo”** label, distinguishing them from the standalone *Current photo* card.
+
 ## [2.12.1] - 2026-12-02
 ### Fixed / Improved — UI accessibility & robustness (web-design-guidelines audit)
 - **P0 (accessibility):** corner-marking now has a keyboard path (`tabindex`, `role="button"`, `aria-label`) + 4×2 manual pixel inputs as fallback; removed the duplicate `id="notification"` element; added `role="status"` + `aria-live="polite"` to the toast; added `aria-label` to `#cornerPhotoSelect` and `#calibration_photos`; added `aria-hidden="true"` to all 29 decorative inline SVGs.

@@ -207,6 +207,10 @@
         /* ============ Preview panels ============ */
         .photo-preview-section { margin-bottom: var(--space-lg); }
         .preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-md); }
+        .preview-group { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface-2); }
+        .preview-group-label { font-size: var(--text-xs); font-weight: 700; color: var(--text-tertiary); letter-spacing: 0.04em; text-transform: uppercase; padding: 0.5rem 0.8rem 0.2rem; }
+        .preview-group .card { border: none; border-radius: 0; box-shadow: none; margin-bottom: 0; }
+        .preview-group .card + .card { border-top: 1px solid var(--border-subtle); }
         .preview-panel { display: flex; flex-direction: column; }
         .preview-panel-header {
             font-size: var(--text-sm); font-weight: 700; color: var(--text-secondary);
@@ -568,20 +572,23 @@
                             <div class="preview-panel-footer"><span id="deliveredAtTime">—</span><b>frame · 800×480</b></div>
                         </div>
 
-                        <div class="card preview-panel">
-                            <div class="preview-panel-header"><span>Next photo — original</span></div>
-                            <div class="preview-img-container" id="previewOriginalBox" data-caption="Next photo (original from the source)" onclick="openLightbox('dashboard', this)">
-                                <img id="previewOriginal" src="./preview-original" alt="Original photo" data-caption="Next photo (original from the source)">
+                        <div class="preview-group">
+                            <div class="preview-group-label">Next photo</div>
+                            <div class="card preview-panel">
+                                <div class="preview-panel-header"><span>Original</span></div>
+                                <div class="preview-img-container" id="previewOriginalBox" data-caption="Next photo (original from the source)" onclick="openLightbox('dashboard', this)">
+                                    <img id="previewOriginal" src="./preview-original" alt="Original photo" data-caption="Next photo (original from the source)">
+                                </div>
+                                <div class="preview-panel-footer"><span id="originalSize">—</span><b>original</b></div>
                             </div>
-                            <div class="preview-panel-footer"><span id="originalSize">—</span><b>original</b></div>
-                        </div>
 
-                        <div class="card preview-panel">
-                            <div class="preview-panel-header"><span>Next photo — processed</span></div>
-                            <div class="preview-img-container portrait-box" id="previewProcessedBox" data-caption="Next photo (processed for the e-ink frame)" onclick="openLightbox('dashboard', this)">
-                                <img id="previewProcessed" src="./preview-processed" alt="Processed photo" data-caption="Next photo (processed for the e-ink frame)">
+                            <div class="card preview-panel">
+                                <div class="preview-panel-header"><span>Processed</span></div>
+                                <div class="preview-img-container portrait-box" id="previewProcessedBox" data-caption="Next photo (processed for the e-ink frame)" onclick="openLightbox('dashboard', this)">
+                                    <img id="previewProcessed" src="./preview-processed" alt="Processed photo" data-caption="Next photo (processed for the e-ink frame)">
+                                </div>
+                                <div class="preview-panel-footer"><span>frame · 800×480</span><b>ready for e-ink</b></div>
                             </div>
-                            <div class="preview-panel-footer"><span>frame · 800×480</span><b>ready for e-ink</b></div>
                         </div>
                     </div>
                 </div>
