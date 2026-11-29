@@ -195,7 +195,8 @@ the 8 live cases pass in the L1 run (§6.1, re-run green 2026-11-27, §6.10) →
 (The per-file breakdown tables below were last fully re-counted at an earlier baseline; the 2.9.0–2.11.x
 calibration track is additive and the 2.11.1/2.11.2 deltas add **2** offline cases
 (`test_real_panel_palette_is_usable` and `test_rotated_nonpure_panel_orientation`), which is what moves
-the offline total from 388 → 390.)
+the offline total from 388 → 390. **2.11.3 is UI-only** (per-photo `usable` flag + drawn corner markers +
+apply-to-all + glare-as-a-note) and adds no offline cases — the offline total stays 390.)
 
 ---
 

@@ -352,12 +352,14 @@ before quoting them.**
   were unified to 6 in the 14.1 pass; if "7-colour" resurfaces anywhere, treat it as a regression.
 - **The ASPICE test report must track the suite.** `docs/test_report_aspice.md` was re-baselined
   to the multi-source v2 suite in the 14.6 pass and is re-counted with each release (currently the
-  **390 offline passed (13 live/optional auto-skip offline) = 398**-case suite, **2.11.2**, re-counted 2026-12-01 — **L0 re-ran green on
-  2026-12-01** (390 passed, 13 skipped); the L1/L3 numbers stand from the earlier runs (the 2.9.0/2.10.0/2.11.x
+  **390 offline passed (13 live/optional auto-skip offline) = 398**-case suite, **2.11.3**, re-counted 2026-12-02 — **L0 re-ran green on
+  2026-12-02** (390 passed, 13 skipped); the L1/L3 numbers stand from the earlier runs (the 2.9.0/2.10.0/2.11.x
   calibration diff is additive — `palette=None` keeps the uncalibrated path byte-identical, Phase 2's correction is a
-  NumPy pre-pass, and **2.11.0–2.11.2's geometric measurement is input-side only** (no wire/provider change; 2.11.1 fixed the
+  NumPy pre-pass, and **2.11.0–2.11.3's geometric measurement is input-side only** (no wire/provider change; 2.11.1 fixed the
   sRGB inverse, 2.11.2 fixed the orientation key to a palette-agnostic brightness-extreme rule so real framed
-  photos calibrate, made glare non-blocking, and fixed the corner-marking modal image), so the wire contract and
+  photos calibrate, made glare non-blocking, and fixed the corner-marking modal image, 2.11.3 surfaced a
+  non-blocking glare warning as an “OK – note” (not “Needs attention”), drew the four clicked card corners on the
+  photo, and applied them to all photos by default), so the wire contract and
   the provider layer are untouched); **re-run L1 before cutting a new tag** — it is the load-bearing
   gate). The 2.6.x frame-orientation track got **FR-034** (re-worded for the orientation-aware
   auto-rotation + the always-800×480 buffer, 2.6.6/2.6.8) and **FR-035 (frame flipped, buffer-only,

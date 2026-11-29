@@ -847,3 +847,38 @@ Fallzahl 390/398, `AGENTS.md`, `docs/test_report_aspice.md`-Totale — alles im 
 **Kein Wire/Provider/Firmware-Change** (Farbcodes `{0,1,2,3,5,6}`, 6-Farben-Invariant, `palette=None`
 byte-identisch). L1/L3: unverändert (nur Eingangsseite); **L1 vor dem Tag-Schnitt re-fahren**
 (last-bearing Gate).
+
+## 15.17 v2.11.3 — Kalibrierungs-**UX** funktioniert im Feld (Protokoll)
+
+**Ausgang:** Feldtest mit 2.11.2 in HA. Die Messung *lieferte* eine verwertbare Palette, aber drei
+UI-Defekte machten das unbrauchbar/schwer zu lesen:
+
+1. **„Needs attention“ trotz Erfolg.** Die UI las pro Foto `p.usable`, aber der Server sandte nur
+   `excluded` (kein `usable`-Feld) → `p.usable` immer `undefined` → **jedes** Foto wurde rot „Needs
+   attention:“ gemalt, selbst die guten. Die 3 Fotos mit nur `glare` sahen wie ein Fehlschlag aus, obwohl
+   der Status oben „Measured 3 photos … click Apply“ sagte. **Fix:** Server sendet jetzt pro Foto
+   `usable`; die UI zeigt ein Foto mit nur weicher (nicht-blockierender) Warnung als **„OK – note: …“**
+   (amber), nicht rot. (1 Zeile in `calibration.measure()` + Umformulierung in `calibRenderPhotoStatus`.)
+2. **Ecken-Punkte wurden nicht angezeigt.** Im Modal landeten die 4 Klicks in `calibCornerCorners`, aber
+   es wurde nie etwas gezeichnet → „4 of 4 placed“ ohne visuelle Bestätigung. **Fix:** eine
+   `.corner-dots`-Layer über dem Bild zeichnet die 4 Ecken als **nummerte rote Marker (1–4)**
+   (`calibDrawCorners()`), neu gezeichnet bei jedem Klick + bei Foto-Wechsel.
+3. **1 vs. alle Fotos.** `calibRemeasureWithCorners` setze Ecken nur für *ein* Foto; die anderen blieben
+   `auto` → schlugen an einem gerahmten Bild fehl → „hat nicht funktioniert“. **Fix:** Checkbox
+   **„Apply these corners to all photos“** (standardmäßig an — gleiche gerahmte Karte); beim Ankreuzen
+   werden die 4 Ecken auf **alle** Fotos gesetzt. Die Modal-Hilfe erklärt das explizit (antwortet auf
+   „muss ich nur eins oder alle?“).
+
+**Verifikation im echten Browser** (Playwright + System-Chrome gegen das 2.11.3-Image, 3 Feld-Fotos):
+   * „Upload & measure“ → 3× **„OK – note: Glare on the glass …“** (amber) statt „Needs attention“;
+   * im Ecken-Modal nach 4 Klicks **4 nummerierte Marker** sichtbar (`corner dots drawn = 4`);
+   * „Re-measure with these corners“ (Apply-to-All an) → **„Measured 3 photos“**, alle 3 jetzt **„OK“**.
+
+**L0: 390 passed / 13 skipped (grün)** — `rep['usable']` ist additiv, kein Test bricht; Fallzahl bleibt
+390 offline + 8 live = 398 (nur UX, keine neuen Fälle).
+
+**Release v2.11.3** (Patch, Bugfix): `config.yaml` → 2.11.3, `CHANGELOG`, `FR-040` (Ecken visuell
+bestätigt + auf alle anwenden + Glare als Note)/`TC-FR-040` (Status/Aktuell + Browser-Verifikation),
+`TESTSPEC`/`ANALYSE` `Stand` v2.11.3, `AGENTS.md`, `docs/test_report_aspice.md`-Delta — alles im selben
+Commit. **Kein Wire/Provider/Firmware-Change** (Farbcodes `{0,1,2,3,5,6}`, 6-Farben-Invariant,
+`palette=None` byte-identisch). L1/L3 unverändert; **L1 vor dem Tag-Schnitt re-fahren**.

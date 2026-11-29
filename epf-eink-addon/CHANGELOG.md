@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.11.3] - 2026-12-02
+### Fixed (calibration UI, FR-040)
+- The per-photo measurement status now reads the server's `usable` flag (the server now sends it per
+  photo). A photo that carries only a **non-blocking** warning (e.g. glare behind glass) is shown as
+  **“OK – note: …”** in amber, not “Needs attention:” in red — so a successful measurement no longer
+  reads like a failure.
+- The four card corners you click in the “Mark card corners manually” dialog are now **drawn on the
+  photo** as numbered red markers (1–4), so you can see exactly where each corner landed before
+  re-measuring.
+- Marking the corners on one photo now **applies the same four corners to all photos by default**
+  (it is the same framed card); untick “Apply these corners to all photos” to mark only that photo.
+  Marking one photo and re-measuring now works end to end on a framed card (verified in a real
+  browser against the 3 field photos).
+
 ## [2.11.2] - 2026-12-01
 
 ### Fixed — calibration works on **real** photos: correct orientation, non-blocking glare, working corner-marking (FR-040)

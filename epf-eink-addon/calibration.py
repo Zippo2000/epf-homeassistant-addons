@@ -474,6 +474,7 @@ def measure(photos: List[Any], corners: Optional[List[Optional[np.ndarray]]] = N
         # median is robust to a glare spot, so such a photo still counts (FR-040). Blocking tokens
         # are overexposed / too_dark / unexpected (a missing palette means auto_failed/corners too).
         usable = rep['palette'] is not None and not any(t in _BLOCKING for t in rep['problems'])
+        rep['usable'] = usable   # the UI reads this per-photo flag (2.11.3); glare-only => still usable
         if usable:
             photos_used += 1
             rep['excluded'] = False

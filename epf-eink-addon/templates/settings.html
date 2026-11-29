@@ -293,7 +293,17 @@
         .calib-photo-status { list-style: none; margin: var(--space-sm) 0 0; padding: 0; }
         .calib-photo-status .calib-photo-item { margin: 2px 0; }
         .calib-photo-status .calib-photo-item.ok { color: var(--success, #2e7d32); }
+        .calib-photo-status .calib-photo-item.note { color: var(--warning, #b26a00); }
         .calib-photo-status .calib-photo-item.problem { color: var(--error, #c62828); }
+        /* 2.11.3: the four clicked card corners, drawn on top of the corner-marking photo */
+        .corner-dots { position: absolute; inset: 0; pointer-events: none; }
+        .corner-dot {
+            position: absolute; transform: translate(-50%, -50%);
+            width: 22px; height: 22px; border-radius: 50%;
+            background: rgba(255, 82, 82, 0.92); border: 2px solid #fff;
+            color: #fff; font: 700 12px/18px var(--font-stack, sans-serif);
+            display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+        }
         /* ============ Sliders ============ */
         .slider-container { margin-bottom: var(--space-lg); }
         .slider-container:last-child { margin-bottom: 0; }
@@ -1107,12 +1117,17 @@
     <div id="cornerModal" class="modal-overlay" aria-hidden="true">
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cornerTitle" style="max-width:560px">
             <h3 id="cornerTitle">Mark the card's 4 corners</h3>
-            <p class="small-text">Pick the photo, then <b>click the four corners</b> of the calibration card on it (any order). Use this when the card is in a frame or behind glass and automatic detection fails.</p>
+            <p class="small-text">Pick the photo, then <b>click the four corners</b> of the calibration card on it (any order). Use this when the card is in a frame or behind glass and automatic detection fails. By default the same four corners are <b>applied to all photos</b> (it is the same framed card) &mdash; untick below to mark only this photo.</p>
             <select id="cornerPhotoSelect" class="form-control"></select>
             <div id="cornerImgWrap" style="position:relative;display:inline-block;max-width:100%;margin:8px 0;cursor:crosshair;border:1px solid var(--border)">
                 <img id="cornerImg" alt="Calibration card photo" style="display:block;max-width:100%;max-height:62vh;margin:0 auto;pointer-events:none">
+                <div class="corner-dots" id="cornerDots"></div>
             </div>
             <p id="cornerHint" class="small-text">0 of 4 corners placed.</p>
+            <label style="display:flex;align-items:center;gap:var(--space-sm);margin:var(--space-sm) 0;font-size:var(--text-sm);color:var(--text-secondary)">
+                <input type="checkbox" id="cornerApplyAll" checked style="width:auto">
+                Apply these corners to <b>all</b> photos (same framed card)
+            </label>
             <div class="modal-actions">
                 <button type="button" class="btn btn-ghost" onclick="calibCloseCornerModal()">Cancel</button>
                 <button type="button" class="btn btn-primary" id="cornerOk" onclick="calibRemeasureWithCorners()" disabled>Re-measure with these corners</button>
@@ -1798,13 +1813,19 @@
             if (!ul) return;
             ul.innerHTML = '';
             if (!photos || !photos.length) return;
+            var soft = function (t) { return PROBLEM_TEXT[t] || t; };
             for (var i = 0; i < photos.length; i++) {
                 var p = photos[i];
-                var ok = p.usable;
-                var text = ok ? 'OK' : (p.problems || []).map(function (t) { return PROBLEM_TEXT[t] || t; }).join(' ');
+                var probs = (p.problems || []).map(soft).join(' ');
                 var li = document.createElement('li');
-                li.className = 'calib-photo-item ' + (ok ? 'ok' : 'problem');
-                li.textContent = (i + 1) + '. ' + (ok ? 'OK' : 'Needs attention: ') + (ok ? '' : text);
+                if (p.usable) {
+                    // usable, but may carry a soft (non-blocking) note such as glare -> amber, not red
+                    li.className = 'calib-photo-item ' + (probs ? 'note' : 'ok');
+                    li.textContent = (i + 1) + '. ' + (probs ? 'OK - note: ' + probs : 'OK');
+                } else {
+                    li.className = 'calib-photo-item problem';
+                    li.textContent = (i + 1) + '. Needs attention: ' + (probs || 'could not be read');
+                }
                 ul.appendChild(li);
             }
         }
@@ -1860,6 +1881,7 @@
         function calibLoadCornerImg(index) {
             calibCornerCorners = [];
             calibCornerIndex = index;
+            calibDrawCorners();
             calibUpdateCornerHint();
             var file = calibFiles[index];
             if (!file) { var h0 = safeGet('cornerHint'); if (h0) h0.textContent = 'No photo to show.'; return; }
@@ -1882,6 +1904,22 @@
         var calibCornerCorners = [];
         var calibCornerIndex = 0;
         var calibCornerDims = null;
+        function calibDrawCorners() {
+            var layer = safeGet('cornerDots');
+            if (!layer) return;
+            layer.innerHTML = '';
+            var dims = calibCornerDims;
+            if (!dims) return;
+            for (var k = 0; k < calibCornerCorners.length; k++) {
+                var c = calibCornerCorners[k];
+                var d = document.createElement('div');
+                d.className = 'corner-dot';
+                d.style.left = (c[0] / dims.w * 100) + '%';
+                d.style.top = (c[1] / dims.h * 100) + '%';
+                d.textContent = String(k + 1);
+                layer.appendChild(d);
+            }
+        }
         function calibUpdateCornerHint() {
             var h = safeGet('cornerHint'); if (h) h.textContent = calibCornerCorners.length + ' of 4 corners placed.';
             var ok = safeGet('cornerOk'); if (ok) ok.disabled = calibCornerCorners.length !== 4;
@@ -1899,12 +1937,17 @@
                 var dy = (ev.clientY - r.top) / r.height;
                 if (dx < 0 || dx > 1 || dy < 0 || dy > 1) return;
                 calibCornerCorners.push([Math.round(dx * calibCornerDims.w), Math.round(dy * calibCornerDims.h)]);
+                calibDrawCorners();
                 calibUpdateCornerHint();
             });
         })();
         function calibRemeasureWithCorners() {
             if (calibCornerCorners.length !== 4) { showNotification('Place all 4 corners first', 'error'); return; }
-            calibCorners[calibCornerIndex] = calibCornerCorners.slice();
+            if (calibCorners.length !== calibFiles.length) calibCorners = calibFiles.map(function () { return null; });
+            var corners = calibCornerCorners.slice();
+            var applyAll = (function () { var el = safeGet('cornerApplyAll'); return el ? el.checked : true; })();
+            if (applyAll) { for (var i = 0; i < calibCorners.length; i++) calibCorners[i] = corners.slice(); }
+            else { calibCorners[calibCornerIndex] = corners.slice(); }
             calibCloseCornerModal();
             calibPostMeasure(calibCorners);
         }
