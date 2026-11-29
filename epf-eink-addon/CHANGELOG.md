@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.12.3] - 2026-12-03
+### Fixed / Improved — UI audit gap closure (web-design-guidelines)
+- Added `aria-hidden="true"` to the 3 remaining Save-button SVGs (Display, Schedule, Gallery tabs) that were missing it.
+- Added a persistent inline error bar (`#saveStatus`, `role="alert" aria-live="assertive"`) for form save failures — visible above the form, scrolls into view, cleared on success.
+- `<meta name="theme-color">` now updates dynamically on theme toggle and on page load (dark: `#060a1e`, light: `#f4f6fb`).
+- L0: 392 passed / 13 skipped.
+
 ## [2.12.2] - 2026-12-02
 ### Improved — grouped “Next photo” panels on the Dashboard
 - The *Original* and *Processed* preview panels are now visually grouped in a single container with a shared **“Next photo”** label, distinguishing them from the standalone *Current photo* card.

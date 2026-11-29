@@ -609,6 +609,7 @@
             </section>
 
             <form id="settingsForm" method="POST" action="/" onsubmit="return false;">
+                <div id="saveStatus" class="status-bar" role="alert" aria-live="assertive" style="display:none"></div>
                 <!-- ============ View: Image Source ============ -->
                 <section id="tab-source" class="view">
                     <h2 class="view-title">Image Source</h2>
@@ -839,7 +840,7 @@
 
                     <div class="actions-row">
                         <button type="button" class="btn btn-primary" onclick="handleSubmitSave()">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
                             Save
                         </button>
                         <button type="button" class="btn btn-ghost danger" onclick="showResetConfirmation('display')">Reset to Default</button>
@@ -1017,7 +1018,7 @@
 
                     <div class="actions-row">
                         <button type="button" class="btn btn-primary" onclick="handleSubmitSave()">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
                             Save
                         </button>
                         <button type="button" class="btn btn-ghost danger" onclick="showResetConfirmation('schedule')">Reset to Default</button>
@@ -1059,7 +1060,7 @@
 
                     <div class="actions-row">
                         <button type="button" class="btn btn-primary" onclick="handleSubmitSave()">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
                             Save
                         </button>
                         <button type="button" class="btn btn-ghost danger" onclick="showResetConfirmation('gallery')">Reset to Default</button>
@@ -1237,6 +1238,8 @@
             if (!themeIcon) return;
             var newTheme = body.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
             body.setAttribute('data-theme', newTheme);
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.content = newTheme === 'light' ? '#f4f6fb' : '#060a1e';
             themeIcon.innerHTML = newTheme === 'light' ? ICONS.moon : ICONS.sun;
             try { localStorage.setItem('theme', newTheme); } catch (e) { /* private mode */ }
         }
@@ -1695,6 +1698,8 @@
             var formData = new FormData(form);
             fetch('./', { method: 'POST', body: formData })
                 .then(function (response) {
+                    var saveStatus = safeGet('saveStatus');
+                    if (saveStatus) { saveStatus.style.display = 'none'; saveStatus.className = 'status-bar'; }
                     if (response.ok || response.redirected) {
                         showNotification('Settings saved successfully!', 'success');
                         updateSourceVisibility();
@@ -1704,6 +1709,12 @@
                     }
                 })
                 .catch(function (error) {
+                    var saveStatus = safeGet('saveStatus');
+                    if (saveStatus) {
+                        saveStatus.textContent = 'Error saving settings: ' + error.message;
+                        saveStatus.className = 'status-bar error active';
+                        saveStatus.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
                     showNotification('Error saving settings: ' + error.message, 'error');
                 })
                 .finally(function () {
@@ -2037,6 +2048,8 @@
                 if (t === 'light' || t === 'dark') savedTheme = t;
             } catch (e) { /* private mode */ }
             document.body.setAttribute('data-theme', savedTheme);
+            var metaTheme = document.querySelector('meta[name="theme-color"]');
+            if (metaTheme) metaTheme.content = savedTheme === 'light' ? '#f4f6fb' : '#060a1e';
             var themeIcon = safeGet('themeIcon');
             if (themeIcon) themeIcon.innerHTML = savedTheme === 'light' ? ICONS.moon : ICONS.sun;
 
