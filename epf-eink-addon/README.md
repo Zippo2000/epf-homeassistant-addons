@@ -223,7 +223,10 @@ dithering thresholds move).
 
 - **How:** on the settings page open the **Panel Colour Calibration** card and click *Show card on
   the frame*. Photograph the card that appears (3–8 photos, any orientation), then *Upload & measure*
-  and *Apply*. The result is stored in a per-panel `calibration.json` and hot-reloads.
+  and *Apply*. The card is located **geometrically in your photo** (auto-detect, or by **marking its
+  four corners** if it is in a frame / behind glass), so a framed or angled shot measures correctly;
+  each photo shows whether it read OK or needs attention (too bright/dim, glare, …). The result is
+  stored in a per-panel `calibration.json` and hot-reloads.
 - **Enable:** the “Use measured palette” switch turns the measured palette on for every image
   source.
 - **Corrected rendering (Phase 2, optional):** in the *Dithering Method* list pick **Calibrated

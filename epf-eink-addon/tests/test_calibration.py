@@ -12,6 +12,8 @@ test image, exactly like ``app.py`` imports it).
 import numpy as np
 import pytest
 import io
+import json
+import pathlib
 
 import cpy
 import calibration
@@ -86,6 +88,16 @@ def _close(a, b, tol=2):
     return all(abs(x - y) <= tol for x, y in zip(a, b))
 
 
+def _panel_sim(card, scale=0.9, noise=2.0, seed=0):
+    """Simulate photographing the card on a panel: a uniform dimming + small per-pixel noise, so
+    the reference white reads below 1.0 (a real photographed e-paper never clips to pure white).
+    Returns the "photo" as a PIL image (same size as the card)."""
+    rng = np.random.RandomState(seed)
+    a = np.asarray(card, dtype=np.float64) * scale
+    a = a + rng.uniform(0, noise, a.shape)
+    return Image.fromarray(np.clip(a, 0, 255).astype('uint8'))
+
+
 # =============== calibration module (FR-038 / FR-039) ===============
 # A distinct 6-colour reference (index order) used to rebuild the card and verify
 # the measurement returns exactly what was drawn.
@@ -126,13 +138,15 @@ class TestCalibrationStorage:
 
 class TestCalibrationMeasure:
     def test_round_trip(self, cal_home):
-        """Measuring a photo of the card returns the six colours the card shows."""
-        card = calibration.calibration_card(_REF_PALETTE)
+        """Measuring a (simulated) photo of the PURE reference card recovers its displayed colours."""
+        card = calibration.calibration_card()
         assert card.size == (calibration.CARD_W, calibration.CARD_H)
-        result = calibration.measure([card, card, card])  # 3 identical photos
-        assert result['photos_used'] == 3
-        for got, want in zip(result['palette'], _REF_PALETTE):
-            assert _close(got, want, tol=1), f"measured {got} != {want}"
+        photo = _panel_sim(card, scale=0.9)
+        result = calibration.measure([photo, photo, photo])
+        assert result['usable'] is True and result['photos_used'] == 3
+        expected = [[round(c * 0.9) for c in col] for col in calibration.PURE]
+        for got, want in zip(result['palette'], expected):
+            assert _close(got, want, tol=15), f"measured {got} != expected {want}"
 
     def test_too_few_photos(self, cal_home):
         card = calibration.calibration_card(_REF_PALETTE)
@@ -145,20 +159,96 @@ class TestCalibrationMeasure:
             calibration.measure([card] * 9)  # 9 > MAX_PHOTOS(8)
 
     def test_rejects_non_card_photo(self, cal_home):
-        card = calibration.calibration_card(_REF_PALETTE)
+        """A non-card photo (no recognisable 3x3 card) makes the measurement unusable (no raise)."""
+        card = calibration.calibration_card()
+        photo = _panel_sim(card, scale=0.9)
         not_a_card = np.full((calibration.CARD_H, calibration.CARD_W, 3), (180, 40, 40), dtype=np.uint8)
-        with pytest.raises(calibration.CalibrationError):
-            calibration.measure([card, card, not_a_card])
+        result = calibration.measure([photo, photo, not_a_card])
+        assert result['usable'] is False  # only 2 of 3 photos are usable
 
     def test_card_shape(self, cal_home):
         card = calibration.calibration_card(_REF_PALETTE)
         assert card.mode == 'RGB' and card.size == (800, 480)
 
 
+class TestCalibrationGeometry:
+    """FR-040: a framed / rotated / perspective card is measurable from its 4 corners (the fix
+    for the old blind-resize 400), auto-detect on a uniform background, and the robustness guards."""
+
+    def _card_photo(self, scale=0.9):
+        return _panel_sim(calibration.calibration_card(), scale=scale)
+
+    def test_rotated_framed_card_explicit_corners(self, cal_home):
+        """A card rotated 90 degrees inside a matte frame, measured from its 4 marked corners."""
+        photo = self._card_photo(scale=0.95).rotate(-90, expand=True)  # 480x800
+        canvas = Image.new('RGB', (1000, 1200), (160, 150, 130))
+        ox, oy = (1000 - photo.width) // 2, (1200 - photo.height) // 2
+        canvas.paste(photo, (ox, oy))
+        corners = np.array([[ox, oy], [ox + photo.width, oy],
+                             [ox + photo.width, oy + photo.height], [ox, oy + photo.height]], float)
+        lin = calibration._to_linear(np.clip(np.asarray(canvas) / 255.0, 0, 1.0))
+        rep = calibration._read_photo(lin, corners)
+        assert rep['palette'] is not None, f"rotated+framed card must be measurable: {rep['problems']}"
+        assert 'unexpected' not in rep['problems']
+        for got, want in zip(rep['palette'], [[round(c * 0.95) for c in col] for col in calibration.PURE]):
+            assert _close(got, want, tol=15), f"measured {got} != {want}"
+
+    def test_homography_maps_corners(self, cal_home):
+        """The 8-parameter homography maps the card's 4 corners exactly onto the marked photo
+        corners — the geometry that lets a perspective/matted card be read from its corners."""
+        src = np.array([[0, 0], [800, 0], [800, 480], [0, 480]], float)
+        dst = np.array([[300, 200], [1100, 180], [1050, 650], [250, 600]], float)
+        H = calibration._homography(src, dst)
+        pts = np.hstack([src, np.ones((4, 1))])  # (4,3)
+        mapd = (H @ pts.T).T  # (4,3) -> dehomogenise by the 3rd row
+        mapd = mapd[:, :2] / mapd[:, 2:3]
+        assert np.allclose(mapd, dst, atol=2.0), f"corners do not map onto the marked corners: {mapd}"
+
+    def test_auto_detect_on_uniform_background(self, cal_home):
+        """On a uniform (beige) background the card's 4 corners are located automatically."""
+        photo = self._card_photo(scale=0.95).rotate(-90, expand=True)
+        canvas = Image.new('RGB', (1000, 1200), (160, 150, 130))
+        canvas.paste(photo, ((1000 - photo.width) // 2, (1200 - photo.height) // 2))
+        lin = calibration._to_linear(np.clip(np.asarray(canvas) / 255.0, 0, 1.0))
+        corners = calibration._auto_corners(lin)
+        assert corners is not None, "auto-detect should find the card on a uniform background"
+        rep = calibration._read_photo(lin, corners)
+        assert rep['palette'] is not None
+
+    def test_median_rejects_outlier_photo(self, cal_home):
+        """One wildly-different photo is dropped by the per-colour CIELAB outlier pass."""
+        good = [_panel_sim(calibration.calibration_card(), scale=0.9, seed=s) for s in (0, 1, 2)]
+        bad = Image.fromarray((np.asarray(calibration.calibration_card(), dtype=np.float64) * 0.25).clip(0, 255).astype('uint8'))
+        result = calibration.measure(good + [bad])
+        assert result['usable'] is True
+        assert _close(result['palette'][1], [round(c * 0.9) for c in calibration.PURE[1]], tol=15), \
+            "the median must track the 3 good photos, not the outlier"
+
+    def test_overexposed_photo_is_blocked(self, cal_home):
+        """A clipped (pure-white) card is rejected as overexposed -> not usable."""
+        card = calibration.calibration_card()  # white cell reads 1.0 > CLIPPED
+        result = calibration.measure([card, card, card])
+        assert result['usable'] is False
+
+    def test_underexposed_photo_is_blocked(self, cal_home):
+        """A too-dim card (reference white below MIN_WHITE) is rejected -> not usable."""
+        dim = Image.fromarray((np.asarray(calibration.calibration_card(), dtype=np.float64) * 0.28).clip(0, 255).astype('uint8'))
+        result = calibration.measure([dim, dim, dim])
+        assert result['usable'] is False
+
+
 # =============== FR-038 route contract ===============
 def _card_jpeg(palette):
     buf = io.BytesIO()
     calibration.calibration_card(palette).save(buf, 'JPEG', quality=95)
+    return buf.getvalue()
+
+
+def _card_jpeg_dimmed(scale=0.9, noise=2.0, seed=0):
+    """A JPEG of the PURE card dimmed to ``scale`` (a photographed panel: white reads below 1.0)."""
+    img = _panel_sim(calibration.calibration_card(), scale=scale, noise=noise, seed=seed)
+    buf = io.BytesIO()
+    img.save(buf, 'JPEG', quality=95)
     return buf.getvalue()
 
 
@@ -232,29 +322,33 @@ class TestCalibrationRoutes:
         assert r.status_code == 400
 
     def test_measure_round_trip_via_route(self, flask_client, app_module):
-        b = _card_jpeg(_REF_PALETTE)
+        """Posting three dimmed-card JPEGs returns a usable measurement of the displayed colours."""
+        b = _card_jpeg_dimmed(scale=0.9)
         r = flask_client.post('/calibration/measure',
                               data=_multi_photos([('c%d.jpg' % i, b) for i in range(3)]))
         assert r.status_code == 200
-        got = r.get_json()['palette']
-        for g, want in zip(got, _REF_PALETTE):
-            assert _close(g, want, tol=4), f"measured {g} != {want}"
+        data = r.get_json()
+        assert data['usable'] is True
+        for g, want in zip(data['palette'], [[round(c * 0.9) for c in col] for col in calibration.PURE]):
+            assert _close(g, want, tol=20), f"measured {g} != {want}"
 
     def test_measure_too_few(self, flask_client, app_module):
-        b = _card_jpeg(_REF_PALETTE)
+        b = _card_jpeg_dimmed()
         r = flask_client.post('/calibration/measure',
                               data=_multi_photos([('c0.jpg', b), ('c1.jpg', b)]))
         assert r.status_code == 400
 
     def test_measure_rejects_non_card(self, flask_client, app_module):
-        card = _card_jpeg(_REF_PALETTE)
+        """A non-card photo makes the batch unusable (200 + usable=false, not an error)."""
+        card = _card_jpeg_dimmed()
         solid = np.full((calibration.CARD_H, calibration.CARD_W, 3), (180, 40, 40), dtype=np.uint8)
         bad_buf = io.BytesIO()
         __import__('PIL.Image', fromlist=['Image']).fromarray(solid).save(bad_buf, 'JPEG')
         r = flask_client.post('/calibration/measure',
                               data=_multi_photos([('a.jpg', card), ('b.jpg', card),
                                                   ('c.jpg', bad_buf.getvalue())]))
-        assert r.status_code == 400
+        assert r.status_code == 200
+        assert r.get_json()['usable'] is False
 
     def test_calibrated_render_uses_measured_palette(self, flask_client, app_module):
         """FR-038 wiring: when calibration is active, the dithered frame comes out of the measured palette."""
@@ -317,6 +411,38 @@ class TestCalibrationRoutes:
         assert len(app_module.table_cache) == 2
 
 
+class TestFieldAcceptance:
+    """FR-040 acceptance (2.11.0): the real field photos - e-paper card in a wooden frame with a
+    beige mat, 90 degrees rotated, shot from an angle - must (a) open without error and (b) run
+    through the measurement path without the old blind-resize 400. In CI the /shots mount is absent
+    so this skips; the full "measurable -> usable" gate is the L4 field test with marked corners.
+    A git-ignored ``ui-shots/corners.json`` (per-photo [x,y]x4) enables the automated usable check."""
+
+    def _field_photos(self):
+        d = pathlib.Path('/shots')
+        if not d.is_dir():
+            return []
+        return sorted(p for p in d.glob('IMG_904*.jpg') if p.is_file())
+
+    def test_field_photos_open_and_measure(self, cal_home):
+        paths = self._field_photos()
+        if not paths:
+            pytest.skip('field photos not present (CI: no /shots mount)')
+        photos = [calibration.open_photo(p) for p in paths]  # must not raise (valid JPEGs)
+        assert len(photos) >= 3
+        if len(photos) < 3:
+            pytest.skip('fewer than 3 field photos present')
+        corners = None
+        corner_file = pathlib.Path('/shots/corners.json')
+        if corner_file.is_file():
+            corners = json.loads(corner_file.read_text())
+        result = calibration.measure(photos, corners)
+        assert 'usable' in result and isinstance(result.get('photos'), list)
+        assert len(result['photos']) == len(photos)
+        if corners:
+            assert result['usable'] is True, 'marked-corner field photos must yield a usable palette'
+
+
 class TestPhase2:
     """FR-039: the correction table (NumPy port), its build cost, the pre-correction, and the
     dot-gain estimate. Table builds use a small grid for speed except one full grid=17 build that
@@ -356,11 +482,15 @@ class TestPhase2:
         assert int(out.min()) >= 0 and int(out.max()) <= 255
         assert bool((out != img).any()), "a non-trivial table must change the image"
 
-    def test_dot_gain_clamped_and_fallback(self):
-        # a solid (non-checker) region is rejected -> falls back to the default
-        solid = Image.new('RGB', (cal.CARD_W, cal.CARD_H), (128, 128, 128))
-        assert cal._estimate_dot_gain([solid]) == cal.DEFAULT_DOT_GAIN
-        # a real card's checkers give a clamped, finite estimate
-        card = cal.calibration_card(_PALETTE_B)
-        g = cal._estimate_dot_gain([card, card, card])
-        assert 0.05 <= g <= 0.25
+    def test_dot_gain_estimated_from_checkers(self):
+        # a plausible (colour,white) checker reading yields a finite, in-range dot gain
+        rel = {'black': 0.0, 'white': 1.0, 'red': 0.3, 'yellow': 0.6, 'blue': 0.4, 'green': 0.2,
+                ('black', 'white'): 0.1, ('red', 'white'): 0.35}
+        g = cal._dot_gain(rel)
+        assert g is not None and 0.03 <= g <= 0.25
+
+    def test_dot_gain_fallback_when_degenerate(self):
+        # black and white read identically -> zero checker spread -> cannot estimate -> None
+        rel = {'black': 0.5, 'white': 0.5, 'red': 0.5, 'yellow': 0.5, 'blue': 0.5, 'green': 0.5,
+                ('black', 'white'): 0.5, ('red', 'white'): 0.5}
+        assert cal._dot_gain(rel) is None

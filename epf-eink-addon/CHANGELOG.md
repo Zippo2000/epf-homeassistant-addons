@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.11.0] - 2026-11-30
+
+### Changed — calibration measurement is now geometric (FR-040); fixes the framed-card 400
+The calibration **card** and **measurement** are reworked so a photo of the card taken **in a real
+frame / behind glass / from an angle** no longer fails:
+- **No blind resize to the card size any more.** The card is located **geometrically** in the photo: automatic (best-effort, border-median background subtraction) or from **four marked corners** (manual fallback). A pure-NumPy 8-parameter homography (DLT, least-squares) corrects perspective; each of the six cells is sampled in its homography-mapped central core, so a framed / matted / rotated / perspective card measures correctly.
+- **3×3 reference card** (black · white · yellow / red · blue · green in the top two rows, three checkerboards in the bottom row): the checkerboards give **dot gain** and the reference colours give the **palette** in one measurement. Slot 4 is still unused, so the **6-colour invariant** holds.
+- **Per-photo status + honest error messages:** every uploaded photo is reported as *usable* or with a plain-English reason (auto-detection failed · overexposed · underexposed · glare · card not recognised · …). If no photo can be read, the settings page offers **"Mark card corners manually"** — click the card’s four corners on the photo and re-measure.
+- **Robustness:** the measured palette is the **median** of the usable photos with a per-colour CIELAB outlier pass; a photo is *usable* only when it reads cleanly (no overexposure / underexposure / glare / bad recognition). The palette is reported in **sRGB** (not linear light), so the dither reference colours are correct.
+- **HEIF** photos decode through the already-present `pillow-heif`; EXIF orientation is applied; the photo is down-scaled to 1600 px (no upscaling) before measurement.
+- **All five build architectures remain supported** (pure NumPy; no OpenCV, no Numba) and there is **no firmware / wire change** (colour codes `{0,1,2,3,5,6}` are untouched).
+- **11 new automated tests** (geometry: rotated+framed card, homography corner round-trip, auto-detect on a uniform background, median outlier rejection, over-/underexposure blocking, the route round-trip) + a **field-photos acceptance test** that opens the real 3 photos and runs them through the measurement path (skips in CI where `/shots` is absent). **L0: 388 offline passed (13 auto-skip offline: 8 live + field-photos + optional) + 8 live = 396 cases, all green** (2.11.0, 2026-11-30).
+
+### Note
+The **full "measurable → usable" acceptance on the framed card** is the L4 field step: with the card photographed in its wooden frame, use the **manual-corner** path (auto-detection does not see the card when the border is wood + mat). Once the four corners are marked once, the palette is measured and stored like any other calibration.
+
 ## [2.10.0] - 2026-11-28
 
 ### Added

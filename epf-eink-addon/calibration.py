@@ -1,23 +1,27 @@
 # -*- coding: utf-8 -*-
-"""Panel colour calibration (FR-038 / FR-039, Phase 1).
+"""Panel colour calibration (FR-038/039/040, Phase 1+2+3).
 
-Measures what a specific Waveshare Spectra-6 panel *actually* displays for the six
-reference colours, and stores the result as a per-panel ``calibration.json`` so the
-frame can be rendered toward the measured palette instead of the tuned reference.
+Measures what a specific Waveshare Spectra-6 panel *actually* displays for the six reference
+colours and stores the result as a per-panel ``calibration.json`` so the frame can be rendered
+toward the measured palette (Phase 1), optionally corrected by a dither-aware table (Phase 2).
 
-Phase 1 delivers the measured palette only (dot gain is stored at its default and
-refined in Phase 2). The module is deliberately free of any ``app.py`` import so it
-stays unit-testable; it only needs the compiled ``cpy`` module and Pillow/numpy.
+Since 2.11.0 the measurement is **self-aligning** (FR-040): a photo of the card is decoded
+(EXIF-transposed, ICC->sRGB, linearised), the card is located **automatically** (pure-NumPy
+detection + 8-way placement + CIELAB best-fit), and **partial coverage** of the card is enough
+(a >=50%-covered cell counts). Manual four-corner marking remains the fallback (FR-038). The
+module is free of any ``app.py`` import so it stays unit-testable; it needs the compiled ``cpy``
+module (Phase 2) plus Pillow/numpy.
 """
 from __future__ import annotations
 
+import io
 import json
 import os
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageCms, ImageDraw, ImageOps
 
 # =============== CONSTANTS ===============
 #: Frame buffer size (the Waveshare 7.3" panel resolution).
@@ -28,30 +32,40 @@ DEFAULT_DOT_GAIN: float = 0.13
 #: Photos required for a measurement (upstream 3..8; one photo is not a measurement).
 MIN_PHOTOS: int = 3
 MAX_PHOTOS: int = 8
-#: The corner markers are these 20x20 white squares; a card is "present" when all four
-#: regions read white within this tolerance (a guard against photographing the wrong thing).
-CORNER_SIZE: int = 20
-CORNER_WHITE_TOL: int = 24
-
-#: The six colour cells, in palette index order [black, white, yellow, red, blue, green].
-#: Each is (x0, y0, x1, y1) in the 800x480 card. The layout is a documented constant so
-#: a synthetic card can be rebuilt byte-for-byte in tests.
-COLOR_CELLS: List[Tuple[int, int, int, int]] = [
-    (0,   30, 133, 170),   # 0 black
-    (133, 30, 266, 170),   # 1 white
-    (266, 30, 400, 170),   # 2 yellow
-    (400, 30, 533, 170),   # 3 red
-    (533, 30, 666, 170),   # 4 blue
-    (666, 30, 800, 170),   # 5 green
-]
-#: Unambiguous black / white reference pair (middle row), used to sanity-check the read.
-BLACK_REF: Tuple[int, int, int, int] = (0, 210, 400, 300)
-WHITE_REF: Tuple[int, int, int, int] = (400, 210, 800, 300)
-#: Two 2-bit checkerboards (bottom row) - the frame uses these to lock its 2-bit block.
-CHECK1: Tuple[int, int, int, int] = (0, 340, 400, 460)
-CHECK2: Tuple[int, int, int, int] = (400, 340, 800, 460)
-#: Corner marker top-lefts (each CORNER_SIZE square), white.
-CORNERS: List[Tuple[int, int]] = [(0, 0), (CARD_W - CORNER_SIZE, 0), (0, CARD_H - CORNER_SIZE), (CARD_W - CORNER_SIZE, CARD_H - CORNER_SIZE)]
+#: Photos are decoded, EXIF-transposed and down-scaled to at most this longest side (keeps
+#: the in-memory linear array bounded, NFR-011); the card is located geometrically afterwards.
+MAX_SIDE: int = 1600
+#: Each cell is sampled over the central fraction of its (rectified) area, on a small grid.
+CELL_CORE: float = 0.40
+SAMPLES: int = 24
+#: Accepted input photo formats (pillow-heif is already in requirements.txt for HEIF).
+PHOTO_FORMATS: Tuple[str, ...] = ('JPEG', 'PNG', 'WEBP', 'HEIF')
+#: The six colours in panel index order.
+NAMES: Tuple[str, ...] = ('black', 'white', 'yellow', 'red', 'blue', 'green')
+#: The 800x480 card as a 3x3 grid (row-major). Six solid reference cells plus three
+#: checkerboards (bottom row) for the dot-gain estimation; slot 4 stays unused, so the
+#: 6-colour invariant is preserved. The bottom-left checkerboard is the auto-detection anchor.
+CARD_LAYOUT: Tuple[Tuple[str, ...], ...] = (
+    ('black', 'white', 'yellow'),
+    ('red', 'blue', 'green'),
+    ('checker_bw', 'checker_rw', 'checker_yb'),
+)
+#: Cell-centre must read at most this close to pure white (linear) before a photo is
+#: considered overexposed (a photographed panel white rarely reaches 1.0; only a clipped one does).
+CLIPPED: float = 0.98
+#: The reference-white cell must read at least this bright (linear) or the photo is underexposed.
+MIN_WHITE: float = 0.50
+#: A solid cell's sample spread must stay below this (linear) or a reflection/glare is assumed.
+GLARE: float = 0.15
+#: A solid cell may differ at most this far (CIELAB) from the reference colour it should be.
+UNRECOGNISED: float = 25.0
+#: A photo whose solid-cell palette drifts this far (CIELAB, per colour) from the multi-photo
+#: median is an outlier and dropped from the average.
+OUTLIER: float = 8.0
+#: A measured dot gain outside this band is invalid (falls back to the default).
+DOT_GAIN_RANGE: Tuple[float, float] = (0.03, 0.25)
+#: Per-photo problem tokens the UI maps to human-facing messages (plan section 15.5.1).
+BLOCKING: Tuple[str, ...] = ('overexposed', 'too_dark', 'glare', 'unexpected')
 
 
 class CalibrationError(ValueError):
@@ -109,114 +123,358 @@ def reset() -> None:
         pass
 
 
-# =============== PHOTO PREPARATION ===============
-def open_photo(path: str) -> "Image.Image":
-    """Open a calibration photo: HEIF/RW2 handled, EXIF-rotated, resized to the card size."""
-    img = Image.open(path)
-    # Pillow 9+ auto-applies EXIF orientation on load for most formats.
-    img = ImageOps_exif_transpose(img).convert('RGB')
-    if img.size != (CARD_W, CARD_H):
-        img = img.resize((CARD_W, CARD_H), Image.LANCZOS)
+# =============== PHOTO PREPARATION (FR-040 decode) ===============
+def _icc_to_srgb(img: "Image.Image") -> "Image.Image":
+    """Map an embedded ICC profile to sRGB (a plain sRGB photo passes through unchanged)."""
+    try:
+        prof = img.info.get('icc_profile')
+        if not prof:
+            return img
+        src = ImageCms.ImageCmsProfile(io.BytesIO(prof))
+        dst = ImageCms.createProfile('sRGB')
+        return ImageCms.profileToProfile(img, src, dst, outputMode='RGB')
+    except Exception:  # a broken profile must never block a measurement
+        return img
+
+
+def open_photo(data) -> "Image.Image":
+    """Decode a calibration photo from an upload (``FileStorage`` / bytes / a path) into an
+    EXIF-transposed, ICC->sRGB, down-scaled RGB image (FR-040).
+
+    No blind resize to the card size any more: the card is located *geometrically* in
+    :func:`measure`, so a framed/matted/perspective photo is fine. HEIF is handled by the
+    already-present pillow-heif import.
+    """
+    if isinstance(data, Image.Image):
+        img = data
+    else:
+        if isinstance(data, (str, os.PathLike)):          # a file path (str or Path)
+            raw = open(data, 'rb').read()
+        else:
+            raw = getattr(data, 'read', None)
+            raw = raw() if callable(raw) else data       # FileStorage / bytes / file object
+        img = Image.open(io.BytesIO(raw))
+    if getattr(img, 'format', None) == 'HEIF':  # pillow-heif registered the loader
+        img = img.convert('RGB')
+    img = ImageOps.exif_transpose(img)
+    img = _icc_to_srgb(img.convert('RGB'))
+    w, h = img.size
+    scale = MAX_SIDE / max(w, h)
+    if scale < 1.0:
+        img = img.resize((int(round(w * scale)), int(round(h * scale))), Image.LANCZOS)
     return img
 
 
-def ImageOps_exif_transpose(img: "Image.Image") -> "Image.Image":
-    from PIL import ImageOps
-    return ImageOps.exif_transpose(img)
-
-
-# =============== CARD RENDERING ===============
+# =============== CARD RENDERING (3x3, 800x480) ===============
 def _fill(rects: List[Tuple[int, int, int, int]], color: Tuple[int, int, int], base: "Image.Image") -> None:
     draw = ImageDraw.Draw(base)
     for (x0, y0, x1, y1) in rects:
         draw.rectangle([x0, y0, x1, y1], fill=color)
 
 
-def _checkerboard(rect: Tuple[int, int, int, int], base: "Image.Image", cell: int = 16) -> None:
-    """Fill a rect with a black/white checkerboard (the 2-bit pattern)."""
+def _checkerboard(rect: Tuple[int, int, int, int], base: "Image.Image", cell: int = 12,
+                   colours: Tuple[Tuple[int, int, int], Tuple[int, int, int]] = ((0, 0, 0), (255, 255, 255))) -> None:
+    """Fill a rect with a two-colour checkerboard (a solid mix reads as the colour mean)."""
     x0, y0, x1, y1 = rect
     draw = ImageDraw.Draw(base)
     for yy in range(y0, y1, cell):
         for xx in range(x0, x1, cell):
             shade = ((xx - x0) // cell + (yy - y0) // cell) % 2
-            draw.rectangle([xx, yy, min(xx + cell, x1), min(yy + cell, y1)],
-                           fill=(255, 255, 255) if shade else (0, 0, 0))
+            draw.rectangle([xx, yy, min(xx + cell, x1), min(yy + cell, y1)], fill=colours[shade])
 
 
-def calibration_card(palette: List[Tuple[int, int, int]]) -> "Image.Image":
-    """Render the 800x480 card: six reference colours, black/white pair, checkerboards, corners.
+def calibration_card(palette: Optional[List[Tuple[int, int, int]]] = None) -> "Image.Image":
+    """Render the 800x480 3x3 card: six reference colours plus three checkerboards.
 
-    ``palette`` is the six colours (index order) to *show*; the panel's response to them
-    is what a later :func:`measure` reads off the user's photos.
+    ``palette`` is the six colours in panel index order [black, white, yellow, red, blue,
+    green]; the bottom row is the (black/white), (red/white) and (yellow/blue) checkerboards
+    used to estimate dot gain. When ``palette`` is omitted the built-in reference (``PURE``) is
+    used: the card is always drawn from the *known reference* so the measurement can verify the
+    photo and recover the panel's response against it.
+    the panel response is measured against. The bottom-left (black/white) checkerboard is the
+    auto-detection anchor (FR-040).
     """
+    p = [tuple(int(c) for c in colour) for colour in (palette if palette is not None else PURE)]
     card = Image.new('RGB', (CARD_W, CARD_H), (255, 255, 255))
-    for rect, color in zip(COLOR_CELLS, palette):
-        _fill([rect], (int(color[0]), int(color[1]), int(color[2])), card)
-    _fill([BLACK_REF], (0, 0, 0), card)
-    _fill([WHITE_REF], (255, 255, 255), card)
-    _checkerboard(CHECK1, card)
-    _checkerboard(CHECK2, card)
-    for (cx, cy) in CORNERS:
-        _fill([(cx, cy, cx + CORNER_SIZE, cy + CORNER_SIZE)], (255, 255, 255), card)
+    cw, ch = CARD_W // 3, CARD_H // 3
+    for r in range(3):
+        for c in range(3):
+            rect = (c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)
+            name = CARD_LAYOUT[r][c]
+            if name.startswith('checker_'):
+                col_a, col_b = {'checker_bw': (p[0], p[1]), 'checker_rw': (p[3], p[1]), 'checker_yb': (p[2], p[4])}[name]
+                _checkerboard(rect, card, colours=(col_a, col_b))
+            else:
+                _fill([rect], p[list(NAMES).index(name)], card)
     return card
 
 
-# =============== MEASUREMENT ===============
-def _cell_mean(img: "Image.Image", rect: Tuple[int, int, int, int]) -> Tuple[int, int, int]:
-    """Mean RGB of the central 50% of a cell (ignoring border noise / vignetting)."""
-    x0, y0, x1, y1 = rect
-    cx0, cy0 = x0 + (x1 - x0) // 4, y0 + (y1 - y0) // 4
-    cx1, cy1 = x1 - (x1 - x0) // 4, y1 - (y1 - y0) // 4
-    patch = np.asarray(img.crop((cx0, cy0, cx1, cy1)), dtype=np.float64)
-    mean = patch.reshape(-1, 3).mean(axis=0)
-    return (int(round(mean[0])), int(round(mean[1])), int(round(mean[2])))
+# =============== GEOMETRY + DETECTION + MEASUREMENT (FR-040) ===============
+def _conv_along(a: np.ndarray, k: np.ndarray, axis: int) -> np.ndarray:
+    """Separable 1-D convolution of ``a`` along ``axis`` with a centred kernel (edge-clamped)."""
+    r = len(k) // 2
+    pad = [(0, 0)] * a.ndim
+    pad[axis] = (r, r)
+    p = np.pad(a, pad, mode='edge')
+    n = a.shape[axis]
+    out = np.zeros_like(a, dtype=np.float64)
+    for j in range(len(k)):
+        sl = [slice(None)] * a.ndim
+        sl[axis] = slice(j, j + n)
+        out = out + k[j] * p[tuple(sl)]
+    return out
 
 
-def _corner_is_white(img: "Image.Image") -> bool:
-    """True when all four corner markers read white (a card is present, not a photo of a photo)."""
-    arr = np.asarray(img, dtype=np.int32)
-    for (cx, cy) in CORNERS:
-        region = arr[cy:cy + CORNER_SIZE, cx:cx + CORNER_SIZE]
-        if region.shape[0] < CORNER_SIZE or region.shape[1] < CORNER_SIZE:
-            return False
-        if int(region.min()) < (255 - CORNER_WHITE_TOL):
-            return False
-    return True
+def _blur(a: np.ndarray, sigma: float) -> np.ndarray:
+    """Gaussian blur (separable) of a (H,W) or (H,W,C) array; sigma<=0 returns ``a``."""
+    if sigma <= 0:
+        return a
+    r = max(1, int(round(3 * sigma)))
+    x = np.arange(-r, r + 1)
+    k = np.exp(-0.5 * (x / sigma) ** 2)
+    k = k / k.sum()
+    return _conv_along(_conv_along(np.asarray(a, dtype=np.float64), k, 0), k, 1)
 
 
-def _card_present(img: "Image.Image") -> bool:
-    """A photographed card must still show the white reference cell and white corners."""
-    if not _corner_is_white(img):
-        return False
-    # The white reference cell must read near-white too (catches the wrong object).
-    return _cell_mean(img, WHITE_REF)[0] >= (255 - CORNER_WHITE_TOL * 2)
+def _polygon_area(pts: np.ndarray) -> float:
+    x, y = pts[:, 0], pts[:, 1]
+    return 0.5 * abs(float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)))
 
 
-def measure(photos: List["Image.Image"]) -> Dict[str, Any]:
-    """Measure the panel response from 3..8 prepared 800x480 photos of the card.
+def _around(pts: np.ndarray) -> np.ndarray:
+    """Return ``pts`` (4 corners) in counter-clockwise order (winding normalized)."""
+    pts = np.asarray(pts, dtype=np.float64)
+    x, y = pts[:, 0], pts[:, 1]
+    area = 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
+    return pts[::-1] if area < 0 else pts
 
-    Returns the measurement dict: the six colours (index order), dot gain, timestamp and
-    the photo count. Raises :class:`CalibrationError` on a bad count or a non-card photo.
+
+def _homography(src: np.ndarray, dst: np.ndarray) -> np.ndarray:
+    """8-parameter DLT homography (h33 fixed to 1) mapping ``src`` -> ``dst`` via a *column*
+    vector: ``[u v w] = H @ [x y 1]``, dehomogenise by the 3rd row. ``src``/``dst`` are (N,2)
+    with N>=4 non-collinear points (a 4-point fit is exact for a planar mapping)."""
+    src = np.asarray(src, dtype=np.float64); dst = np.asarray(dst, dtype=np.float64)
+    n = len(src)
+    A = np.zeros((2 * n, 8)); b = np.zeros(2 * n)
+    for i, ((x, y), (u, v)) in enumerate(zip(src, dst)):
+        A[2 * i] = [x, y, 1, 0, 0, 0, -u * x, -u * y]; b[2 * i] = u
+        A[2 * i + 1] = [0, 0, 0, x, y, 1, -v * x, -v * y]; b[2 * i + 1] = v
+    h = np.linalg.lstsq(A, b, rcond=None)[0]
+    return np.array([[h[0], h[1], h[2]], [h[3], h[4], h[5]], [h[6], h[7], 1.0]])
+
+
+def _auto_corners(lin: np.ndarray) -> Optional[np.ndarray]:
+    """Best-effort locate of the card's four corners in a linear-RGB photo (FR-040), returning
+    them in photo pixels, or ``None`` when no plausible card region is found. Pure NumPy (no
+    OpenCV) so every target arch is supported. The card is the dominant region that differs
+    from the (beige/matte) background estimated from the outer border ring; a framed/matted
+    card that fails this simply falls back to manual corner marking in the UI."""
+    H, W = lin.shape[0], lin.shape[1]
+    border = np.concatenate([lin[0:2].reshape(-1, 3), lin[-2:].reshape(-1, 3),
+                             lin[:, 0:2].reshape(-1, 3), lin[:, -2:].reshape(-1, 3)])
+    bg = np.median(border, axis=0)
+    diff = np.linalg.norm(lin - bg, axis=-1)
+    mask = diff > 0.10
+    if int(mask.sum()) < 0.02 * H * W:
+        return None
+    ys, xs = np.where(mask)
+    x0, x1, y0, y1 = int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
+    if (x1 - x0) < 0.15 * W or (y1 - y0) < 0.15 * H:
+        return None
+    fill = float(mask.sum()) / ((x1 - x0) * (y1 - y0) or 1)
+    if fill < 0.40:  # scattered foreground (wood grain, reflections) rather than a solid card
+        return None
+    return np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=np.float64)
+
+
+def _cells(lin: np.ndarray, blurred: np.ndarray, H: np.ndarray, coverage: float = 0.5) -> Dict[str, Tuple]:
+    """Read the central core of each of the 9 grid cells through homography ``H`` (card-unit
+    0..1 -> photo px); a cell counts when >=``coverage`` of its sample points are in-frame
+    (FR-040 partial coverage). Returns ``{name: (median|None, coverage, spread|None)}``."""
+    W, Hh = lin.shape[1], lin.shape[0]
+    offs = np.linspace(0.5 - CELL_CORE / 2, 0.5 + CELL_CORE / 2, SAMPLES)
+    out: Dict[str, Tuple] = {}
+    for r in range(3):
+        for c in range(3):
+            name = CARD_LAYOUT[r][c]
+            du, dv = np.meshgrid(offs, offs)
+            P = np.column_stack([(c + du.ravel()) / 3.0, (r + dv.ravel()) / 3.0, np.ones(du.size)])
+            Q = (H @ P.T).T  # [x,y,1] -> H @ [x,y,1] (DLT column-vector convention)
+            x = np.round(Q[:, 0] / Q[:, 2]).astype(int)
+            y = np.round(Q[:, 1] / Q[:, 2]).astype(int)
+            valid = (x >= 0) & (x < W) & (y >= 0) & (y < Hh)
+            cov = float(valid.mean())
+            if cov < coverage or not valid.any():
+                out[name] = (None, cov, None)
+                continue
+            vals = blurred[y[valid], x[valid]]
+            spread = float((np.percentile(vals, 90, axis=0) - np.percentile(vals, 10, axis=0)).max())
+            out[name] = (np.median(vals, axis=0), cov, spread)
+    return out
+
+
+def _dot_gain(rel: Dict[str, float]) -> Optional[float]:
+    """Dot gain from the two (colour, white) checkerboards, clamped to :data:`DOT_GAIN_RANGE`;
+    ``None`` when the checker reading is degenerate (falls back to the default)."""
+    measured: List[float] = []
+    spread: List[float] = []
+    for colour in ('black', 'red'):
+        measured.append(rel[(colour, 'white')] - (rel[colour] + rel['white']) / 2)
+        spread.append(2 * (rel[colour] - rel['white']))
+    measured = np.asarray(measured, dtype=np.float64); spread = np.asarray(spread, dtype=np.float64)
+    denom = float((spread * spread).sum())
+    if denom <= 0:
+        return None
+    g = float((measured * spread).sum() / denom)
+    if g < DOT_GAIN_RANGE[0] or g > DOT_GAIN_RANGE[1]:
+        return None
+    return g
+
+
+def _expected_lab() -> np.ndarray:
+    """CIELAB of the six pure reference colours (NAMES order) -- the order-recognition target."""
+    return _lab(_to_linear(np.asarray(PURE, dtype=np.float64) / 255.0))
+
+
+def _read_photo(lin: np.ndarray, corners: Optional[np.ndarray]) -> Dict[str, Any]:
+    """Read one photo: if ``corners`` are missing, detect the card automatically; then try all
+    8 placements of the 4 corners and keep the one whose six solid colours are closest (CIELAB)
+    to the reference order (FR-040). Returns the per-photo report dict."""
+    report: Dict[str, Any] = {'problems': [], 'coverage': {}, 'fit': None, 'glare': None,
+                             'white_level': None, 'dot_gain': None, 'palette': None,
+                             'uncovered': []}
+    if corners is None:
+        corners = _auto_corners(lin)
+        if corners is None:
+            report['problems'].append('auto_failed')
+            return report
+    elif not np.isfinite(np.asarray(corners, dtype=np.float64)).all():
+        report['problems'].append('corners')
+        return report
+    ppd = max(0.5, np.sqrt(_polygon_area(np.asarray(corners, float)) / (CARD_W * CARD_H)))
+    blurred = _blur(lin, max(1.0, ppd))
+    card_pts = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
+    pts = _around(np.asarray(corners, dtype=np.float64))
+    best: Optional[Tuple[float, Dict[str, float], Dict[str, Tuple]]] = None
+    for start in range(4):
+        for turn in (1, -1):
+            placed = pts[[(start + turn * i) % 4 for i in range(4)]]
+            try:
+                H = _homography(card_pts, placed)
+            except np.linalg.LinAlgError:
+                continue
+            if not np.isfinite(H).all():
+                continue
+            cells = _cells(lin, blurred, H)
+            if any(cells[k][1] < 0.5 for k in NAMES + ('checker_bw', 'checker_rw')):
+                continue
+            white = cells['white'][0]
+            if white is None or white.min() <= 0.05:
+                continue
+            rel_vec = np.stack([cells[n][0] / white for n in NAMES])  # (6,3) relative, white=1
+            if not np.isfinite(rel_vec).all():
+                continue
+            rel: Dict[str, float] = {n: float(rel_vec[i].mean()) for i, n in enumerate(NAMES)}
+            rel[('black', 'white')] = float((cells['checker_bw'][0] / white).mean())
+            rel[('red', 'white')] = float((cells['checker_rw'][0] / white).mean())
+            lab = _lab(rel_vec)
+            diff = float(np.sqrt(((lab - _expected_lab()) ** 2).sum(axis=-1)).mean())
+            if best is None or diff < best[0]:
+                best = (diff, rel, cells)
+    if best is None:
+        report['problems'].append('unrecognised')
+        return report
+    _, rel, cells = best
+    report['fit'] = best[0]
+    abs_vec = np.stack([cells[n][0] for n in NAMES])  # (6,3) absolute linear means, panel index order
+    srgb = _to_srgb(np.clip(abs_vec, 0.0, 1.0))
+    report['palette'] = [[int(round(c)) for c in np.clip(row * 255.0, 0, 255)] for row in srgb]
+    report['white_level'] = float(cells['white'][0].mean())  # absolute brightness of the reference white
+    report['glare'] = max(float(cells[n][2] or 0.0) for n in NAMES)
+    report['dot_gain'] = _dot_gain(rel)
+    report['uncovered'] = [n for n in CARD_LAYOUT_FLAT if cells[n][1] < 0.5]
+    for n in NAMES:
+        report['coverage'][n] = cells[n][1]
+    if report['white_level'] > CLIPPED:
+        report['problems'].append('overexposed')
+    if report['white_level'] < MIN_WHITE:
+        report['problems'].append('too_dark')
+    if report['glare'] > GLARE:
+        report['problems'].append('glare')
+    for n in NAMES:
+        if best[0] > UNRECOGNISED:
+            report['problems'].append('unexpected')
+            break
+    return report
+
+
+def measure(photos: List[Any], corners: Optional[List[Optional[np.ndarray]]] = None) -> Dict[str, Any]:
+    """Measure the panel from 3..8 photos of the card. Each photo is a PIL Image or (H,W,3)
+    array (sRGB 0..255); it is linearised internally. ``corners`` optionally supplies, per
+    photo, four (x,y) card corners; when ``None`` the card is located automatically (FR-040).
+
+    Returns ``{usable, palette, dot_gain, measured_at, photos_used, photos:[...]}`` where each
+    photo entry carries its ``problems`` tokens + coverage (the UI maps them to messages).
+    Raises :class:`CalibrationError` only for a malformed count (the route maps that to 400).
     """
     if not MIN_PHOTOS <= len(photos) <= MAX_PHOTOS:
         raise CalibrationError(f"need between {MIN_PHOTOS} and {MAX_PHOTOS} photos, got {len(photos)}")
+    photos_used = 0
+    results: List[Dict[str, Any]] = []
+    dot_gains: List[float] = []
     for i, photo in enumerate(photos):
-        if not _card_present(photo):
-            raise CalibrationError(f"photo {i} does not look like the calibration card")
-
-    # Average each colour cell's mean across all photos, then round to 0..255.
-    palette: List[List[int]] = []
-    for rect in COLOR_CELLS:
-        per_photo = [np.asarray(_cell_mean(p, rect), dtype=np.float64) for p in photos]
-        combined = np.mean(per_photo, axis=0)
-        palette.append([int(round(c)) for c in np.clip(combined, 0, 255)])
+        arr = np.asarray(photo, dtype=np.float64)
+        if arr.ndim == 3 and arr.shape[2] == 3:
+            lin = _to_linear(np.clip(arr, 0, 255) / 255.0)
+        else:
+            lin = _to_linear(np.clip(arr, 0, 1.0))
+        c = None if corners is None else corners[i]
+        rep = _read_photo(lin, c)
+        usable = rep['palette'] is not None and not rep['problems']  # a clean read, no problem token
+        if usable:
+            photos_used += 1
+            rep['excluded'] = False
+            if rep['dot_gain'] is not None:
+                dot_gains.append(rep['dot_gain'])
+        else:  # auto_failed / corners / unrecognised / a blocking or warning condition
+            rep['excluded'] = True
+        results.append(rep)
+    # median across the usable photos, with an outlier pass (per-colour CIELAB drift).
+    palette = _median_palette(results)
+    dot_gain = float(np.median(dot_gains)) if dot_gains else DEFAULT_DOT_GAIN
     return {
-        'on': False,  # the switch is owned by the runtime YAML; applying just stores the result
+        'usable': photos_used >= MIN_PHOTOS,
+        'on': False,
         'palette': palette,
-        'dot_gain': _estimate_dot_gain(photos),
+        'dot_gain': dot_gain,
         'measured_at': datetime.now().isoformat(timespec='seconds'),
-        'photos_used': len(photos),
+        'photos_used': photos_used,
+        'photos': results,
     }
+
+
+def _median_palette(results: List[Dict[str, Any]]) -> List[List[int]]:
+    """Median of the usable photos' six absolute colours (0..255), dropping any photo whose mean
+    per-colour CIELAB drift from the median exceeds OUTLIER; falls back to the pure palette."""
+    used = [r for r in results if not r.get('excluded') and r['palette'] is not None]
+    if not used:
+        return [[int(round(c)) for c in PURE[i]] for i in range(6)]
+    mat = np.stack([np.asarray(r['palette'], dtype=np.float64) / 255.0 for r in used])  # (K,6,3) sRGB 0..1
+    med = np.median(mat, axis=0)
+    lab = _lab(_to_linear(med))  # (6,3) CIELAB of the (sRGB) median
+    keep = []
+    for row in mat:
+        drift = float(np.sqrt(((_lab(_to_linear(np.asarray(row, dtype=np.float64))) - lab) ** 2).sum(axis=-1)).mean())
+        if drift <= OUTLIER:
+            keep.append(row)
+    if keep:
+        med = np.median(np.stack(keep, axis=0), axis=0)
+    return [[int(round(c)) for c in np.clip(med[i] * 255.0, 0, 255)] for i in range(6)]
+
+
+# The nine cell names flattened (for the report's coverage/uncovered lists).
+CARD_LAYOUT_FLAT: Tuple[str, ...] = tuple(name for row in CARD_LAYOUT for name in row)
+
 
 
 # =============== PHASE 2 (FR-039): dot gain + correction table ===============
@@ -239,6 +497,14 @@ def _to_linear(c: np.ndarray) -> np.ndarray:
     return np.where(c <= _SRGB_PIECE, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
+def _to_srgb(c: np.ndarray) -> np.ndarray:
+    """Linear light 0..1 back to sRGB 0..1 (vectorized) — the inverse of :func:`_to_linear`.
+    The measured palette must be reported in sRGB (what the dither's reference colours are),
+    not as linear light, or a midtone reads ~30 units too low."""
+    c = np.asarray(c, dtype=np.float64)
+    return np.where(c <= _SRGB_PIECE, 12.92 * c, 1.055 * c ** (1.0 / 2.4) - 0.055)
+
+
 # Linear sRGB -> CIE XYZ (D65) matrix and the D65 white point, for the CIELAB conversions.
 _XYZ = np.array([[0.4124, 0.3576, 0.1805],
                  [0.2126, 0.7152, 0.0722],
@@ -255,36 +521,6 @@ def _lab(lin: np.ndarray) -> np.ndarray:
     return np.stack([116.0 * f[..., 1] - 16.0,
                      500.0 * (f[..., 0] - f[..., 1]),
                      200.0 * (f[..., 1] - f[..., 2])], axis=-1)
-
-
-def _estimate_dot_gain(photos: List["Image.Image"]) -> float:
-    """Estimate the panel's dot gain from the two black/white checkerboards, or fall back.
-
-    A 50% black/white dither should read a linear luminance of 0.5 with no gain; the panel
-    steals ``gain`` of each white dot's area to the adjacent non-white dots, so a darker
-    reading means ``gain ~= 1 - 2*measured``. Clamped to a sane band; a clean reading that
-    falls outside it (or a region that is not a valid checker) reverts to the default.
-    """
-    estimates: List[float] = []
-    for photo in photos:
-        arr = np.asarray(photo, dtype=np.float64)
-        for rect in (CHECK1, CHECK2):
-            x0, y0, x1, y1 = rect
-            region = arr[y0 + 20:y1 - 20, x0 + 20:x1 - 20]  # trim borders / corner bleed
-            if region.size == 0:
-                continue
-            luma = _to_linear(region[..., 0] / 255.0) * 0.2126 \
-                + _to_linear(region[..., 1] / 255.0) * 0.7152 \
-                + _to_linear(region[..., 2] / 255.0) * 0.0722
-            m = float(luma.mean())
-            # a real 50% checker reads roughly in [0.35, 0.55] linear; outside that the
-            # photo is not a clean checker, so this region contributes nothing
-            if 0.30 <= m <= 0.56:
-                estimates.append(1.0 - 2.0 * m)
-    if not estimates:
-        return DEFAULT_DOT_GAIN
-    g = float(np.median(estimates))
-    return float(np.clip(g, 0.05, 0.25))
 
 
 # ---- correction table: forward model, LUT, smoothing, Gauss-Newton (NumPy port) ----

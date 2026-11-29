@@ -453,3 +453,317 @@ Die Live-**pytest**-Suite (342 offline + 8 live) wächst erst, wenn `tests/test_
 
 > **Empfehlung:** Phase 1 als 2.9.0 shippen (erster großer, voll nutzbarer Schritt – beantwortet
 > 7.4 für Atkinson); Phase 2 als 2.9.x/3.0. Offene Punkte & Risiken: §10 / §9 oben.
+
+---
+
+## 15 · Selbstausrichtende Kalibrierung (v2.11.0) — Auto-Ausrichtung + 3×3-Karte
+
+> **Status:** Plan (2026-11-28), noch **nicht** implementiert. **Auto + manuelles Fallback**, **Karte = 3×3**.
+> Schließt die **Lücke zwischen den dokumentierten Requirements (FR-038/039, IFR-006)** — die den
+> Upstream-Zustand beschreiben: **3×3-Karte, Eck-markiert, 8-Try, dot_gain aus Karos, HEIF** — und dem
+> **tatsächlich geschriebenen Code** (vereinfachtes 6-Zeile/2-Karos + Blind-Resize). Neues, darüber
+> hinausgehendes Feature: **automatische** Eck-Erkennung (FR-040, neu).
+
+### 15.0 · Motivation & Ziel
+
+- **Feldproblem (2026-11-28, `ui-shots/IMG_9041/42/43.jpg`, git-ignored):** die heute
+  implementierte Messung streckt **jede** Datei blind auf 800×480 (`open_photo`) und liest **feste
+  Rechtecke**. Das verlangt, die Karte fülle das Foto **randlos, achsen-parallel, frontal**. Ein
+  reales Foto des Frames (**Holzrahmen + beiges Passepartout + Portrait + Perspektive/Reflexion**)
+  bricht das → `POST /calibration/measure` → **400 „photo 0 does not look like the calibration card"**
+  (verifiziert: 4 Ecken lesen 0–67 statt ≥231; die „weiße“ Ref-Zelle liest exakt die **Mat-Farbe**
+  174,161,134). Weder Crop noch reines 90°-Drehen reichen: das **Passepartout sitzt immer im Crop**
+  und die Drehung/Perspektive brechen die Rechtecke-Annahme zusätzlich.
+- **Ziel:** die Messung **rahmen-agnostisch** machen — das Tool **selbst** (1) **ausrichtet** (8-Try-
+  Homographie), (2) **beschneidet** (perspektivische Rectification) und (3) **analysiert eine
+  Teilmenge** der Zellen (nicht 100 % nötig) — unabhängig von Rahmen/Passepartout/Landscape-
+  Portrait/Drehung/Perspektive. Genau das, was **FR-038/039 schon beschreiben**.
+- **Anker der Auto-Erkennung:** die **3×3-Karte mit 3 feinen Schachbrettern** (B/W, R/W, G/B). Das
+  **Schwarz/Weiß-Karo** ist das detektierbarste Feature (stärkste Kanten pro Fläche + chromafrei).
+- **Entscheidungen (2026-11-28, User):** Karte = **3×3**; Modus = **Auto + manuelles Fallback**.
+
+### 15.1 · Pipeline (von → nach)
+
+**Von (2.10.0):** `open_photo` = blind-Resize 800×480 → `_card_present` (4 weiße Ecken) → feste
+Rechtecke → `measure`.
+
+**Nach (2.11.0):**
+
+```
+Foto(bytes) ─► _decode  EXIF-transpose, ICC→sRGB, →linear, ↓MAX_SIDE=1600   [1:1 Upstream]
+           ─► _auto_corners   (manuelles 'corners'-Feld gewinnt, falls geliefert)  [NEU, §15.4]
+           ─► 8-Try: 4 Ecken → 4 Karten-Ecken, beste CIELAB-Fit zur Referenz        [1:1]
+           ─► Homographie (4-Punkt-DLT, _homography)                                  [1:1]
+           ─► _cells: 40 % Kern, linear, geblurrt (σ=1.2·px/dot), Median,
+                   PARTIAL-COVERAGE (Zelle gilt, wenn ≥50 % Kern-Punkte im Foto)      [1:1 + Coverage]
+           ─► Weiß-Normalisierung (÷ gemessene Weiß-Zelle)                             [1:1]
+           ─► dot_gain aus den 3 Karos (B/W + R/W; G/B als Prüfausreißer)             [1:1]
+           ─► Mehrfotos: Median; Ausreißer (≥OUTLIER) + BLOCKING-Probleme             [1:1]
+           ─► {palette, dot_gain, per-Foto problems/coverage/fit/glare/white_level}
+```
+
+- **Degradationskette** pro Foto: (1) manuelles `corners` (falls geliefert) → (2) **auto** (B/W-Karo)
+  → (3) auto-Fallbacks (farbige Karos / 6 Farbblöcke) → (4) `problems += ['auto_failed']`, Foto wird
+  verworfen. Liefert **kein** Foto ein brauchbares Ergebnis → Server antwortet `usable=false` +
+  **konkrete** Meldung („Auto-Ausrichtung fehlgeschlagen — bitte die 4 Ecken manuell setzen") und die
+  UI öffnet das **manuelle Eck-Setzen** (FR-038-Mechanik, §15.5).
+- **Rückwärtskompatibilität:** ein **randloses, Landscape-Frontal-Foto** ohne `corners` wird über die
+  Auto-Pipeline korrekt gemessen (die Karos sind dann trivial erkennbar) — „Karte füllt das Bild“
+  bleibt als Sonderfall enthalten, braucht aber keinen eigenen Code-Pfad mehr.
+
+### 15.2 · Karte → 3×3 (FR-038 wie dokumentiert)
+
+```
+schwarz   weiß     gelb
+rot       blau     grün
+B/W-Karo  R/W-Karo G/B-Karo      (feine Schachbretter)
+```
+
+- `calibration_card(palette)` rendert das **3×3** (statt heute 6-Zeile + 2 Karos). Die 3 Karos =
+  (a) Detection-Anker, (b) dot_gain (B/W, R/W), (c) Prüfausreißer (G/B).
+- Reihenfolge bleibt **schwarz,weiß,gelb,rot,blau,grün** = Firmware-Codes {0,1,2,3,5,6}, **Slot 4
+  frei** — **6-Farben-Invariante** (AGENTS-Gotcha) bleibt unangetastet.
+- Die 4 **weißen Eck-Marker** der heutigen Karte **entfallen** (Lokalisierung übernehmen Karo-Detection
+  + 8-Try). `CORNERS`/`CORNER_SIZE`/`CORNER_WHITE_TOL`/`_corner_is_white`/`_card_present` werden
+  **ersetzt** (nicht behalten) — sie waren der Auslöser des 400.
+
+### 15.3 · Funktionen in `calibration.py` (portieren / neu / vorhanden)
+
+**1:1 aus Upstream `epf/calibration.py` portieren** (NumPy/Pillow/ImageCms — **kein OpenCV, kein
+Numba → alle 5 Archs**):
+
+| Funktion | Zweck | Status |
+|---|---|---|
+| `open_photo` → `_decode` | EXIF-transpose, ICC→sRGB, →linear, ↓1600, **HEIF** | neu (ersetzt Blind-Resize) |
+| `_homography(src,dst)` | 4-Punkt-DLT (SVD) | neu |
+| `_around(pts)` | 4 Punkte ringförmig ordnen | neu |
+| `_cells(lin,H)` | Zell-Abtastung via Homographie, **40 % Kern**, Median, **Partial-Coverage** | neu (+Coverage) |
+| `_dot_gain(rel)` | aus den 3 Karos | neu |
+| `_read_photo(lin,corners)` | 8-Try + Fit + BLOCKING-Checks | neu |
+| `measure(photos,corners=None)` | Median + Ausreißer + Report | **umgeschraubt** |
+| `CLIPPED/DARK/GLARE/UNRECOGNISED/OUTLIER/BLOCKING` | Schwellenkonstanten | neu |
+
+**Schon vorhanden (Phase 2, wiederverwenden):** `_to_linear`, `_lab`, `defaults/current/save/reset`.
+
+**NEU (das eigentliche 2.11.0-Feature):** `_auto_corners(lin) → 4 Ecken (Foto-Koords) | None`
+(§15.4); `_card_features(lin)` (Luminanz/Chroma/High-Pass-Masken); `coverage` pro Zelle im Report.
+
+**Karte:** `calibration_card` → 3×3 (§15.2); `_fill`/`_checkerboard` wiederverwendet (Karo-Kellengröße
+passend zur 3×3-Geometrie).
+
+### 15.4 · `_auto_corners()` — NumPy-only-Detection (kein OpenCV)
+
+Eingabe: linear-RGB-Array `lin` (dekodiertes Foto). Ergebnis: die 4 Karten-Ecken **im Foto** oder `None`.
+
+1. **Luminanz** `L = 0.2126R+0.7152G+0.0722B`, **Chroma** `C = max(R,G,B)−min(R,G,B)` (linear).
+2. **High-Pass** `hp = |L − GaussianBlur(L, σ_hp)|`, `σ_hp ≈ 1` (Foto-Grid). **Hochfrequenz-Maske**
+   `hf = hp > τ_hf` (τ_hf z. B. via Otsu auf `hp` → belichtungsrobust).
+3. **B/W-Karo isolieren:** `bw = hf & (C < τ_c)` (τ_c klein → chromafrei). `bw` ≈ rechteckig →
+   **Bounding-Box → 4 Ecken** (Foto-Koords). Diese ↔ die 4 bekannten Karten-Koordinaten der B/W-Zelle
+   (untere linke Zelle `(0,⅔) … (⅓,1)`).
+4. **8-Try:** die 4 erkannten Ecken auf die 4 bekannten Karten-Ecken in **8 Weisen** mappen (Drehung/
+   Spiegelung unbekannt) → je eine Homographie → `_cells`+Weiß-Norm → **beste CIELAB-Fit** zur Referenz-
+   Palette gewinnt (exakt Upstreams `_read_photo`-Auswahl). → **Drehung/Spiegelung automatisch aufgelöst.**
+5. **Fallbacks** (falls `bw` leer/zu klein — Karo vom Passepartout verdeckt):
+   - **farbige Karos:** `hf & (C ≥ τ_c)`, in die dominante Farbe clustern → R/W- und G/B-Karo →
+     deren Ecken (bekannte Karten-Position: untere mittlere/rechte Zelle).
+   - **6 Farbblöcke:** große, gesättigte Blobs (Hue = den 6 Farben) → 6 Korrespondenzen →
+     **RANSAC-artige** Homographie (min. 4 Punkte, überbestimmt) → Fit.
+6. `None` → `auto_failed` (das Foto wird verworfen; der Request kann andere Fotos/`corners` liefern).
+
+> **Warum B/W-Karo primär:** einzig chromafreies, hochfrequentes, großflächiges Feature auf der Karte
+> → gegen Beleuchtung/Weißabgleich/Reflexion robust. Farbige Karos + Farbblocks = Reserve. **8-Try**
+> macht die Richtung der 4 Ecken egal.
+
+### 15.5 · UI (`templates/settings.html`, englisch)
+
+- **Auto-first:** User macht **3–8 Fotos** (beliebiger Winkel/Drehung/Rahmen) → **Upload & measure**.
+  Antwort zeigt **pro Foto** Status + `coverage`/`fit`/`glare` + die **verwendete** (median) Palette
+  (Vergleichstabelle wie Upstream `calibResult`).
+- **Manuelles Fallback:** ist `usable=false` wegen `auto_failed` → Button **„Mark corners manually“**
+  öffnet das (aus Upstream portierte) **Modal** mit `<img>` + SVG-Overlay: **4 Ecken tippen, beliebige
+  Reihenung, pro Foto** (FR-038), dann erneut senden (mit `corners`-Feld). Default bleibt **Auto**;
+  manuell ist ein optionaler Zweitweg.
+- Bestehende Calibration-Karte/Kontrollen bleiben; **CSP, Poll-Intervalle, Lightbox, „Feldname nie 2×“**
+  (2.4.1) und „Form sendet immer seine Controls“ (2.4.3b) bleiben unangetastet.
+
+### 15.5.1 · Status- & Fehlermeldungen (aussagekräftig, englisch)
+
+> Regel: **jede** Server-Antwort muss im UI eine **menschliche, eng**lische**
+> Meldung mit Konkretem Fehlergrund + Remedy** ergeben — nie nur „failed“. Der
+> Server liefert die **Maschinen-Tokens** (`problems[]` + `coverage`/`fit`/`glare`), die **UI
+> übersetzt** sie an **einer Stelle** (JS-`PROBLEM_TEXT`) → i18n-tauglich, ein Ort.
+
+**Pro-Foto-Status (Liste `photos[]`, nach Upload):** je Foto eine Zeile
+`[name] — used / excluded: <Grund>`. Grund = Übersetzung des (dominanten) `problem`-Tokens:
+
+| Token (Server) | Bedeutung | UI-String (englisch) — Fehlergrund + Remedy |
+|---|---|---|
+| `unreadable` | nicht dekodierbar | “could not be read — unsupported or corrupt file” |
+| `corners` | manuelle Ecken kein gültiges Viereck | “marked corners don’t form a valid card region — re-mark them on the coloured grid” |
+| `auto_failed` | Auto-Ausrichtung misslungen | “auto-alignment couldn’t find the card — mark its four corners manually” |
+| `unrecognised` | beste 8-Try-Plazierung > UNRECOGNISED | “the card’s colours don’t match the panel — check the corners sit on the card and it’s in view” |
+| `overexposed` | Weiß-Zelle clippt > CLIPPED | “overexposed — the white cell is blown out; shade the panel or lower the phone brightness” |
+| `too_dark` | Weiß < DARK | “too dark — the panel is underexposed; improve the lighting or raise brightness” |
+| `glare` | Reflexion (Zellen-Kern variiert > GLARE) | “glare — a reflection is on the panel; change your position/angle to kill it” |
+| `unexpected` | Farbe wie eine andere Palette-Farbe | “a cell reads like a different colour — likely a full-cell reflection or occlusion” |
+| `dot_gain_range` | dot_gain ∉ [0.03,0.25] | “dot gain out of range — the checkerboards couldn’t be measured cleanly” |
+| `outlier` | weicht von Median der Fotos ab | “disagrees with the other photos — excluded” |
+| `low_coverage` | eine benötigte Zelle < 50 % gedeckt | “some cells are out of frame — photograph the card more fully” |
+
+**Aggregierter Status (Banner):**
+- **`usable=true`** → grünes Banner: **“Calibration measured from {photos_used} of {n} photo(s).
+  Apply to save.”** + die Pro-Foto-Liste (used/excluded + Grund) + **Vergleichstabelle**
+  (vorher/nachher je Farbe, `dot_gain`).
+- **`usable=false`** → rot/amber Banner mit **dominantem** Grund (Häufigster nicht-blockierender
+  `problem` über alle Fotos) aus der Tabelle + CTA-Button **„Mark corners manually“** (öffnet das
+  Fallback-Modal) — oder, falls nur `low_coverage`: „photo the card more fully“.
+- **`400` (Request-Formalfehler)** → konkrete Meldung: „Select 3–8 photos of the card.“ bzw.
+  „The number of marked corners doesn’t match the number of photos.“
+
+**Aktionen (Erfolg/Fehler):**
+- **Apply** (`POST /calibration/apply`): Erfolg → “Calibration saved — the frame now uses your
+  panel’s measured colours.”; `nothing_measured` → “Measure photos first.”; `write_failed` →
+  “Saving failed (disk).”
+- **Reset**: “Reset to the default panel colours.”
+- **„Show card on the frame“** (`POST /calibration/card`): “Card queued — it appears on the frame at
+  its next wake-up (up to {wakeup_interval} min). Photograph it 3–8 times.”
+- **Fehlende `coverage`** pro Zelle im Resultat-Panel (kleine Balken/Prozent) → zeigt dem User, **welche
+  Zellen wirklich zählen** („Untermenge reicht“). 
+
+**Implementierungs-Notiz:** die Strings leben **nur** in `settings.html` (eine `PROBLEM_TEXT`-Map +
+Banner-Logik). Server-seitig gibt es nur die Tokens → die **Testbarkeit** bleibt (Server liefert
+`problems[]`; der UI-Test prüft, dass jede Token-Zeile einen Eintrag in `PROBLEM_TEXT` hat und der
+Banner-Text für `usable=true/false/400` gesetzt ist — kein fester Text im Python, außer die
+maschinenlesbaren Tokens).
+
+### 15.6 · Wire-Contract (Änderung `app.py`)
+
+- `POST /calibration/measure`: `photo` (1..8 Dateien) **+ optional** `corners` (JSON-Liste, 1 Eintrag/
+  Foto, je 4 Ecken als 0..1-Anteile, **beliebige Reihenung**; darf leer fehlen). → `measure(photos, corners)`.
+- Response (reichere Form wie Upstream): `{usable, palette, dot_gain, warnings, measured_at,
+  photos_used, photos:[{name, used, problems[], coverage{}, palette, dot_gain, fit, white_level, glare}]}`.
+- `POST /calibration/card`, `/calibration/apply`, `/calibration/reset`, `GET /calibration` **unverändert**
+  (schon da). `/download`-Einmal-Karten-Zweig unverändert (nutzt jetzt die **3×3**).
+- `PHOTO_FORMATS = ('JPEG','PNG','WEBP','HEIF')` (HEIF via schon vorhandenes `pillow-heif`).
+
+### 15.7 · Teildarstellung („Untermenge reicht")
+
+- `_cells` wird auf **Partial-Coverage** gelockert: eine Zelle gilt, wenn **≥ 50 %** ihrer Kern-
+  Abtastpunkte **innerhalb des Fotos** liegen (sonst heute: Abwurf).
+- **Bedingung für ein gültiges Ergebnis:** **Weiß + die 6 Farben + ≥ 1 Karo** (für dot_gain) gedeckt.
+  Fehlende Zellen → `coverage: 0`, nicht in den Median einbezogen; `dot_gain` nur, wenn ≥1 (B/W **oder**
+  R/W) Karo gedeckt, sonst Default `DOT_GAIN` + `warnings:['dot_gain_default']`.
+- Pro-Foto-Report bekommt `coverage` pro Zelle (0..1) → User sieht, was zählt.
+
+### 15.8 · Tests (L0 offline; L1/L3 unverändert)
+
+**Synthetisch** (in `tmp_path` generiert, deterministisch): eine Referenz-Karte (bekannte `palette` +
+`dot_gain`) → „Foto“ simulieren durch (a) kein Rahmen, (b) Rahmen + **beiges Passepartout** + Rand,
+(c) **90°-Portrait-Drehung**, (d) **milde Perspektive** (perspektivischer Warp), (e) **nur Untermenge**
+(Karo + Teil der Farben, Rest abgeschnitten). → `measure` muss in jedem Fall ≈ Referenz-Palette
+(CIELAB-Diff < `UNRECOGNISED`) + `dot_gain` ≈ Referenz liefern.
+**`_auto_corners`-Unit:** auf (a)…(e) die 4 Ecken finden (±Toleranz); auf **Nicht-Karte** (Raum) → `None`.
+**`measure`-Kombinatorik:** 8-Try (rotierte/spiegelnde Karten) → richtige Orientierung gewinnt; **Multi-
+Foto-Median**; **Ausreißer** (1 von 3 falsch) verworfen; **BLOCKING** (`overexposed`/`too_dark`/
+`glare`/`unexpected`/`unrecognised`) pro Fall.
+**HEIF (IFR-006):** kleines HEIF-Fixtur wird dekodiert.
+**3×3-Karte:** `calibration_card` rendert 3×3; 3 Karos + 6 Farben an den erwarteten Stellen; **6-Farben-
+Invariante** (Slot 4 frei) bleibt.
+**Akzeptanz (echte Fotos, opt-in):** die 3 Feld-Fotos (`ui-shots/IMG_9041/42/43.jpg`, **git-ignored**)
+werden von einem **skip-if-absent**-Test (Muster wie L1) durch `measure` gejagt → muss `usable=true` +
+≈ Panel-Palette liefern. In CI (ohne Fotos) **auto-skip**. **→ der Bug-frei-Test gegen exakt das Feldproblem.**
+
+**TC-IDs:** **TC-FR-038** (faithful Measure: Eck-markiert → korrekte Palette/dot_gain; 8-Try; Median;
+Ausreißer; BLOCKING-Set) + **TC-FR-039** (Korrekturtabelle — unverändert) + **NEU TC-FR-040**
+(Selbstausrichtung: synth. a–e + Akzeptanz-Fotos + `auto_failed`→manuell). IFR-006/SEC-005/PER-004/
+NFR-011: unverändert (HEIF / keine Speicherung / Korrektor-Memory / -Latenz gelten weiter).
+
+### 15.9 · Anforderungen & Testfälle (ASPICE-Deltas, im Ship-Commit)
+
+- **NEU FR-040 (Automatic Card Alignment):** „The system SHALL locate the calibration card’s four corners
+  **automatically** from the card’s checkerboard/colour features (NumPy-only, no external CV deps) and
+  **rectify** the photo by homography, trying all 8 placements, so a framed/matted/rotated/angled phone
+  photo — or a **subset** of the card — measures correctly **without the user marking corners**; the
+  **manual** corner-marking of FR-038 SHALL remain available as a fallback when automatic detection fails.
+  Photos are still never stored (SEC-005).“
+- **IFR-006:** Ergänzungs-Satz „corners optional (auto-detected)“ — Formate/JPEG..HEIF bleiben.
+- **FR-038/039:** *Beschreibung* schon korrekt (3×3/8-Try/HEIF/dot_gain); **Traceability**-Spalte wird
+  aktualisiert (heute verweist sie auf den nicht-geschriebenen Zustand), `Status` → **implemented**.
+- **TC-FR-040** (Test Case-Block): Prä/Post-Bedingungen, Testdaten (synth. a–e + `ui-shots`-Fotos),
+  Erwartet (`usable=true`, Palette ≈ Panel, `dot_gain`, `coverage`, 8-Try-Auswahl), Fehlfall (`None`/
+  `auto_failed` → manuell), Abdeckung → FR-040 (+ IFR-006, SEC-005). **Falls** ein Feld-Foto in CI fehlt →
+  skip, nicht red.
+
+### 15.10 · Risiken & bewusste Abweichungen
+
+- **Auto-Detection ist der neue, risikoreichste Teil** (Upstream setzt manuelles Marking voraus). Mitig.
+  via (i) B/W-Karo = robustester Anker, (ii) 8-Try + CIELAB-Selektion, (iii) Fallback-Kette, (iv)
+  **manuelles Fallback** als Sicherheitsnetz, (v) synthetische Tests a–e + die 3 echten Fotos.
+- **Kein OpenCV/Numba** (Arch-Beschränkung) → Detection/Rectification in reinem NumPy; das ist der
+  bewusste Unterschied zu einem cv2-basierten `findChessboardCorners` (der Archs 3/5 brechen würde).
+- **HEIF** braucht `pillow-heif` (schon in `requirements.txt`) + HEIF-Dekodierung pro Arch in den Base-
+  Images; falls ein Arch keine HEIF-Wheel hat → die **andren** Formate (JPEG/PNG/WEBP) funktionieren
+  weiter, nur HEIF wird dort abgewiesen (Doku + `PHOTO_FORMATS`-Test).
+- **Karten-Wechsel** (6-Zeile→3×3): die heute gelieferte `calibration.json`/Referenz-Palette bleibt
+  gültig (gleiche 6-Farben-Reihenfolge); nur die **Karten-Grafik** ändert sich → kein Breaking Change
+  für gespeicherte Kalibrierungen.
+
+### 15.11 · Version & Doku (alles im **selben** Commit — AGENTS-Discipline)
+
+- `config.yaml` `version:` → **2.11.0** (neues Feature → minor); `CHANGELOG.md`-Eintrag `[2.11.0]`.
+- **Version-referenzierende Doku** rollen im selben Commit: `TESTSPEC.md`/`ANALYSE.md` `Stand: v2.11.0`,
+  Testfall-Zahlen (aktuell **381 offline + 12 live = 393**) + neue FR/TC-Nummern; `docs/test_report_aspice.md`
+  (Fallzahlen) + `AGENTS.md` (Version + 2.11.0-Referenz). **Bump ohne Changelog/Doku = Defekt.**
+- **README:** Abschnitt „Panel colour calibration“ um **auto-alignment** + „Untermenge reicht“ + manuellen
+  Fallback erweitern (englisch).
+- **`ui-shots/`** (Feld-Fotos) bleibt **git-ignored** — Test liest sie opt-in aus dem git-ignored Pfad,
+  nie committen (Privatsphäre + Repo-Größe).
+
+### 15.12 · Ship-Order / Meilensteine (2.11.0)
+
+1. **Karte** `calibration_card` → 3×3 (6 Farben + 3 Karos); 6-Farben-Invariante-Test.
+2. **`_decode`** (EXIF/ICC/linear/↓1600/HEIF) + Konstanten (`CLIPPED/…/BLOCKING`).
+3. **Mess-Kern** 1:1: `_homography`/`_around`/`_cells`(±Coverage)/`_dot_gain`/`_read_photo`/`measure(…,corners)`.
+4. **`_auto_corners`** (+ `_card_features`): B/W-Karo → 8-Try → Farbkaro/Farbblocks-Fallback.
+5. **`app.py`**: `/calibration/measure` nimmt optionales `corners`; Response reichert sich.
+6. **UI**: Auto-first + „Mark corners manually“-Fallback-Modal (portiert).
+7. **Tests**: synth. a–e + `_auto_corners`-Unit + 8-Try/Median/Ausreißer/BLOCKING + HEIF + **Akzeptanz**
+   (die 3 Feld-Fotos, skip-if-absent).
+8. **Docs/Doku-Commit** (FR-040, IFR-006-Note, FR-038/039 Status/Traceability, TC-FR-040, Version roll
+   2.11.0, README, CHANGELOG).
+9. **L0 grün** (Docker-Testbild) → **L1** (unchanged, opt-in) → **L3** (Prod-Smoke) → **L4** (Feld:
+   User kalibriert sein gerahmtes Panel über die 3 Feld-Fotos).
+
+### 15.13 · Offene Punkte / Next
+
+- τ-Werte (τ_hf, τ_c) werden **empirisch an den 3 Feld-Fotos** + synth. Karten kalibriert (kein Magic
+  Number im Code, sondern getestete Schwellen).
+- HEIF-Wheel-Verfügbarkeit **pro Arch** in den Base-Images prüfen (falls fehlend → HEIF nur dort ab,
+  Doku).
+- **Empfehlung:** §15 als **2.11.0** shippen; die 3 Feld-Fotos als hartes **Akzeptanz-Gate** vor dem
+  Tag. Offene Punkte & Risiken: §15.10.
+
+### 15.14 · Definition of Done (für den weiterentwickelnden Entwickler)
+
+> **Status (2026-11-30):** **umgesetzt & L0 grün (388 passed, 13 skipped).** `calibration.py` (Blöcke 1–6: 3×3-Karte, `_homography`/`_auto_corners`/`_cells`/`_read_photo`(8-Try+Median+Blocking), `open_photo` poly/HEIF/EXIF), `app.py` (`/calibration/measure` + optionale `corners`), UI (`PROBLEM_TEXT`, Pro-Photo-Status, Ecken-Modal), `tests/test_calibration.py` (Geometrie-Fälle + Feld-Foto-Akzeptanz, skip-if-absent) — alles grün. **Offen: L1/L3-Re-Run + L4-Feldkalibrierung (User markiert einmal die 4 Ecken) + Commit.**
+
+**2.11.0 ist fertig**, wenn **alle** gelten:
+1. **L0 grün** (`Dockerfile.test`): der erweiterte `tests/test_calibration.py` läuft durch, inkl. der
+   neuen synthetischen Fälle (a–e), dem `_auto_corners`-Unit, der 8-Try/Median/Ausreißer/BLOCKING-
+   Abdeckung und der **`PROBLEM_TEXT`-Vollständigkeits-UI-Test**.
+2. **Akzeptanz-Gate:** die 3 Feld-Fotos (`ui-shots/IMG_9041/42/43.jpg`) liefern über `measure`
+   `usable=true` + ≈ Panel-Palette. **Fehlschlag = nicht releasbar.** (In CI: auto-skip.)
+3. **Rückwärtskompatibilität:** `calibration.on=false`/`palette=None` bleibt **byte-identisch**
+   (die bestehenden L0-Tests für den unkalibrierten Pfad laufen weiter grün).
+4. **Doku im selben Commit** (AGENTS-Disziplin): `config.yaml`→`2.11.0` + `CHANGELOG.md`-Eintrag +
+   `FR-040`/`TC-FR-040`/`IFR-006`-Note/`FR-038·039`-Status + `TESTSPEC.md`/`ANALYSE.md` `Stand`-
+   Zeilen + Fallzahlen + `AGENTS.md`-Versionsreferenz + README-Calibration-Abschnitt.
+5. **L1** (opt-in, realer Immich/ComfyUI) unverändert grün/skippbar; **L3** Prod-Smoke `/health` +
+   `/download` OK; **L4** Feld: User kalibriert sein gerahmtes Panel.
+
+**Wie man weitermacht (kurz):** alle neuen Funktionen leben in `epf-eink-addon/calibration.py` (
+`_decode`, `_homography`, `_around`, `_cells`, `_dot_gain`, `_read_photo`, `measure(…,corners)`,
+`_auto_corners`), die 3×3-Karte in `calibration_card`, die Routen in `app.py` (`/calibration/measure`),
+ die UI in `templates/settings.html` (`PROBLEM_TEXT` + Fallback-Modal), die Tests in
+`tests/test_calibration.py`. `ui-shots/` bleibt git-ignored. τ-Werte aus §15.13 empirisch kalibrieren. 

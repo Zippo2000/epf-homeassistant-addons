@@ -1,6 +1,6 @@
 # Testspezifikation & -Modell – EPF E-Ink Add-on
 
-**Projekt:** `epf-homeassistant-addons` / Add-on `epf-eink-addon` · **Stand:** v2.10.0 (2026-11-28)
+**Projekt:** `epf-homeassistant-addons` / Add-on `epf-eink-addon` · **Stand:** v2.11.0 (2026-11-30)
 **Sprache:** Deutsch (analytisch) · **Verwandt:** [`ANALYSE.md`](ANALYSE.md),
 [`docs/test_specification_aspice.md`](docs/test_specification_aspice.md) (EPF-TST-001, formale ASPICE-
 Spezifikation), [`docs/test_report_aspice.md`](docs/test_report_aspice.md) (EPF-RPT-001).
@@ -161,7 +161,7 @@ sie spalten), Pruner/Reader-Einigkeit über den Cap, und Name ohne Shot-id bleib
 
 ## 4. Bekannte Grenzen der Suite (honest read)
 
-1. **Report-Stand:** `docs/test_report_aspice.md` = **v2.10.0 / 381 offline + 12 live / 100 % offline** —
+1. **Report-Stand:** `docs/test_report_aspice.md` = **v2.11.0 / 388 offline + 8 live / 100 % offline** —
    L0 (**28,5 s**), **L1** (echter Immich **+** echtes ComfyUI, 27,2 s) und
    der **L3-Produktions-Smoke** (Cap 2, drei echte Immich-Generierungen → der Per-Shot-Pruner lief auf
    dem ausgelieferten Image; beide 2.4.3b-Regeln zusätzlich über HTTP auf dem ausgelieferten Image

@@ -289,6 +289,11 @@
         select option { background: var(--surface-1); color: var(--text-primary); }
         .small-text { font-size: var(--text-xs); color: var(--text-tertiary); margin-top: var(--space-sm); line-height: 1.5; }
         .hint-block { font-size: var(--text-xs); color: var(--text-tertiary); margin-bottom: var(--space-md); }
+        /* 2.11.0: per-photo measurement status list (auto-detect / corner / exposure feedback) */
+        .calib-photo-status { list-style: none; margin: var(--space-sm) 0 0; padding: 0; }
+        .calib-photo-status .calib-photo-item { margin: 2px 0; }
+        .calib-photo-status .calib-photo-item.ok { color: var(--success, #2e7d32); }
+        .calib-photo-status .calib-photo-item.problem { color: var(--error, #c62828); }
         /* ============ Sliders ============ */
         .slider-container { margin-bottom: var(--space-lg); }
         .slider-container:last-child { margin-bottom: 0; }
@@ -937,11 +942,13 @@
                             <div class="form-group">
                                 <div class="calibration-actions">
                                     <button type="button" class="btn btn-secondary" onclick="calibShowCard()">Show card on the frame</button>
-                                    <input type="file" id="calibration_photos" name="calibration_photos" accept="image/*" multiple>
+                                    <input type="file" id="calibration_photos" name="calibration_photos" accept="image/*" multiple onchange="calibManualEnabled()">
                                     <button type="button" class="btn btn-secondary" onclick="calibMeasure()">Upload &amp; measure</button>
+                                    <button type="button" class="btn btn-secondary" id="calibManualBtn" onclick="calibOpenCornerModal()" disabled>Mark card corners manually</button>
                                     <button type="button" class="btn btn-primary" id="calibApplyBtn" onclick="calibApply()" disabled>Apply</button>
                                     <button type="button" class="btn btn-ghost" onclick="calibReset()">Reset</button>
                                 </div>
+                                <ul id="calibPhotoStatus" class="calib-photo-status small-text"></ul>
                                 <p id="calibrationStatus" class="small-text">No measurement yet.</p>
                             </div>
                         </div>
@@ -1097,6 +1104,21 @@
         </div>
     </div>
 
+    <div id="cornerModal" class="modal-overlay" aria-hidden="true">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cornerTitle" style="max-width:560px">
+            <h3 id="cornerTitle">Mark the card's 4 corners</h3>
+            <p class="small-text">Pick the photo, then <b>click the four corners</b> of the calibration card on it (any order). Use this when the card is in a frame or behind glass and automatic detection fails.</p>
+            <select id="cornerPhotoSelect" class="form-control"></select>
+            <div id="cornerImgWrap" style="position:relative;display:inline-block;max-width:100%;margin:8px 0;cursor:crosshair;border:1px solid var(--border)">
+                <img id="cornerImg" alt="Calibration card photo" style="display:block;max-width:100%;pointer-events:none">
+            </div>
+            <p id="cornerHint" class="small-text">0 of 4 corners placed.</p>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" onclick="calibCloseCornerModal()">Cancel</button>
+                <button type="button" class="btn btn-primary" id="cornerOk" onclick="calibRemeasureWithCorners()" disabled>Re-measure with these corners</button>
+            </div>
+        </div>
+    </div>
     <div id="clearConfirmModal" class="modal-overlay" aria-hidden="true">
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="clearTitle">
             <h3 id="clearTitle">Clear stored value?</h3>
@@ -1752,8 +1774,40 @@
         // /download poll; the measurement is uploaded and applied through small JSON/multipart
         // routes. Relative `./` paths keep this ingress-safe like the rest of the page.
         var lastMeasurement = null;
+        var calibFiles = [];          // the selected File objects (for manual corner marking)
+        var calibCorners = [];        // per-photo: null (auto) or [[x,y]x4] in ORIGINAL pixel coords
+        // Human-readable text for each measurement problem token (2.11.0, section 15.5.1).
+        var PROBLEM_TEXT = {
+            'auto_failed': 'Could not auto-locate the card. Use "Mark card corners manually" below.',
+            'corners': 'Mark the card\u2019s four corners (top-left, top-right, bottom-right, bottom-left).',
+            'overexposed': 'Overexposed (the white reference is clipped) - retake in softer light.',
+            'too_dark': 'Underexposed - raise the exposure or use a flash.',
+            'glare': 'Glare on the glass - move the phone or use a matte card.',
+            'unexpected': 'The card could not be recognised in this photo.',
+            'out_of_frame': 'The card is not fully inside the photo - reframe.',
+            'clipping': 'A reference colour is clipped (maxed out) - lower the exposure.',
+            'outlier': 'This photo disagrees with the others and was ignored.',
+            'unreadable': 'This photo could not be read - check it is a photo of the card.',
+            'too_few': 'Too few photos could be read; at least 3 are needed.'
+        };
         function calibSetStatus(text) { var el = safeGet('calibrationStatus'); if (el) el.textContent = text; }
         function calibApplyEnabled() { var b = safeGet('calibApplyBtn'); if (b) b.disabled = !lastMeasurement; }
+        function calibManualEnabled() { var b = safeGet('calibManualBtn'); if (b) b.disabled = (calibFiles.length < 3); }
+        function calibRenderPhotoStatus(photos) {
+            var ul = safeGet('calibPhotoStatus');
+            if (!ul) return;
+            ul.innerHTML = '';
+            if (!photos || !photos.length) return;
+            for (var i = 0; i < photos.length; i++) {
+                var p = photos[i];
+                var ok = p.usable;
+                var text = ok ? 'OK' : (p.problems || []).map(function (t) { return PROBLEM_TEXT[t] || t; }).join(' ');
+                var li = document.createElement('li');
+                li.className = 'calib-photo-item ' + (ok ? 'ok' : 'problem');
+                li.textContent = (i + 1) + '. ' + (ok ? 'OK' : 'Needs attention: ') + (ok ? '' : text);
+                ul.appendChild(li);
+            }
+        }
         function calibShowCard() {
             fetch('./calibration/card', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
                 showNotification(d.ok ? 'The card will appear on the frame shortly. Photograph it (3-8 photos).' : (d.error || 'Could not queue the card.'), d.ok ? 'success' : 'error');
@@ -1761,18 +1815,92 @@
         }
         function calibMeasure() {
             var input = safeGet('calibration_photos');
-            var files = input ? input.files : null;
-            if (!files || files.length < 3) { showNotification('Please select 3-8 photos of the card', 'error'); return; }
+            var files = input ? Array.prototype.slice.call(input.files) : [];
+            if (files.length < 3) { showNotification('Please select 3-8 photos of the card', 'error'); return; }
             if (files.length > 8) { showNotification('Please select at most 8 photos', 'error'); return; }
+            calibFiles = files;
+            calibCorners = files.map(function () { return null; });  // start fresh: all auto
+            calibPostMeasure(null);
+        }
+        function calibPostMeasure(corners) {
             var fd = new FormData();
-            for (var i = 0; i < files.length; i++) { fd.append('photo', files[i]); }
+            for (var i = 0; i < calibFiles.length; i++) { fd.append('photo', calibFiles[i]); }
+            if (corners) fd.append('corners', JSON.stringify(corners));
             fetch('./calibration/measure', { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (d) {
+                calibRenderPhotoStatus(d.photos);
                 if (d.palette) {
-                    lastMeasurement = d; calibApplyEnabled();
+                    lastMeasurement = d; calibApplyEnabled(); calibManualEnabled();
                     calibSetStatus('Measured ' + d.photos_used + ' photos on ' + (d.measured_at || 'unknown') + '. Review, then click Apply.');
                     showNotification('Measured. Click Apply to store the palette.', 'success');
+                } else if (d.photos) {
+                    calibSetStatus(d.usable ? 'Measured, but not enough usable photos.' : 'No usable photos yet. Fix the flagged photos, or mark the card corners manually.');
+                    showNotification(d.usable ? 'Measured but too few photos succeeded' : 'No photo could be read - mark the corners manually or retake', 'error');
+                    calibManualEnabled();
                 } else { showNotification(d.error || 'Measurement failed', 'error'); }
             }).catch(function () { showNotification('Network error', 'error'); });
+        }
+        // ---- Manual corner marking (2.11.0) ----
+        function calibOpenCornerModal() {
+            if (calibFiles.length < 1) { showNotification('Select photos first', 'error'); return; }
+            var sel = safeGet('cornerPhotoSelect');
+            if (sel) {
+                sel.innerHTML = '';
+                for (var i = 0; i < calibFiles.length; i++) {
+                    var o = document.createElement('option'); o.value = i; o.textContent = 'Photo ' + (i + 1);
+                    // preselect a photo that failed auto-detection, if any
+                    sel.appendChild(o);
+                }
+                var firstFailed = 0;
+                var last = lastMeasurement;
+                if (last && last.photos) { for (var j = 0; j < last.photos.length; j++) { if (!last.photos[j].usable) { firstFailed = j; break; } } sel.value = String(firstFailed); }
+            }
+            calibLoadCornerImg(parseInt(sel ? sel.value : '0', 10));
+            var m = safeGet('cornerModal'); if (m) { m.classList.add('open'); m.style.display = 'flex'; }
+        }
+        function calibLoadCornerImg(index) {
+            calibCornerCorners = [];
+            calibCornerIndex = index;
+            calibUpdateCornerHint();
+            if (!calibFiles[index]) return;
+            var img = safeGet('cornerImg'); if (!img) return;
+            img.onload = function () {
+                calibCornerDims = { w: img.naturalWidth, h: img.naturalHeight };
+                calibUpdateCornerHint();
+            };
+            if (img.src) URL.revokeObjectURL(img.src);
+            img.src = URL.createObjectURL(calibFiles[index]);
+        }
+        function calibCloseCornerModal() {
+            var m = safeGet('cornerModal'); if (m) { m.classList.remove('open'); m.style.display = 'none'; }
+        }
+        var calibCornerCorners = [];
+        var calibCornerIndex = 0;
+        var calibCornerDims = null;
+        function calibUpdateCornerHint() {
+            var h = safeGet('cornerHint'); if (h) h.textContent = calibCornerCorners.length + ' of 4 corners placed.';
+            var ok = safeGet('cornerOk'); if (ok) ok.disabled = calibCornerCorners.length !== 4;
+        }
+        // wire the click handler once
+        (function () {
+            var wrap = safeGet('cornerImgWrap');
+            if (!wrap) return;
+            wrap.addEventListener('click', function (ev) {
+                if (calibCornerCorners.length >= 4) return;
+                if (!calibCornerDims) return;
+                var img = safeGet('cornerImg'); if (!img) return;
+                var r = img.getBoundingClientRect();
+                var dx = (ev.clientX - r.left) / r.width;   // 0..1 across the displayed image
+                var dy = (ev.clientY - r.top) / r.height;
+                if (dx < 0 || dx > 1 || dy < 0 || dy > 1) return;
+                calibCornerCorners.push([Math.round(dx * calibCornerDims.w), Math.round(dy * calibCornerDims.h)]);
+                calibUpdateCornerHint();
+            });
+        })();
+        function calibRemeasureWithCorners() {
+            if (calibCornerCorners.length !== 4) { showNotification('Place all 4 corners first', 'error'); return; }
+            calibCorners[calibCornerIndex] = calibCornerCorners.slice();
+            calibCloseCornerModal();
+            calibPostMeasure(calibCorners);
         }
         function calibApply() {
             if (!lastMeasurement) { showNotification('Measure the card first', 'error'); return; }

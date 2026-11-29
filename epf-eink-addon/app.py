@@ -1446,7 +1446,9 @@ def calibration_status() -> Any:
 
 @bp.route('/calibration/measure', methods=['POST'])
 def calibration_measure() -> Any:
-    """Measure 3..8 photos of the card (multipart: repeated `photo` fields) (FR-039)."""
+    """Measure 3..8 photos of the card (FR-040). Multipart: repeated ``photo`` fields; optional
+    ``corners`` = JSON list (one entry per photo, ``null`` for auto) of four ``[x, y]`` corners for
+    a manual override when the card is framed/matted and auto-detect is unreliable."""
     files = request.files.getlist('photo')
     if not files:
         return jsonify({'error': 'no calibration photos uploaded'}), 400
@@ -1457,8 +1459,14 @@ def calibration_measure() -> Any:
             photos.append(calibration.open_photo(f))
         except (OSError, ValueError, AttributeError) as e:
             return jsonify({'error': f'could not open photo: {e}'}), 400
+    corners = None
+    if request.form.get('corners'):
+        try:
+            corners = json.loads(request.form['corners'])
+        except (ValueError, TypeError):
+            return jsonify({'error': 'corners must be JSON'}), 400
     try:
-        result = calibration.measure(photos)
+        result = calibration.measure(photos, corners)
     except calibration.CalibrationError as e:
         return jsonify({'error': str(e)}), 400
     return jsonify(result)

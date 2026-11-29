@@ -5,7 +5,7 @@
 **Version:** 2.8.0  
 **Date:** 2026-11-28  
 **Baseline:** Repository commit (main branch, working basis for **v2.8.0**; previous baseline v2.7.1)  
-**Status:** Issued — **TC-FR-037** added for **FR-037 (Configuration Channel Separation)** and **TC-IFR-004** re-worded to the 19-field schema (2.8.0); suite counts re-baselined below after the 2.8.0 run. **Revision 2.9.0 (2026-11-28):** adds **TC-FR-038**, **TC-FR-039**, **TC-IFR-006**, **TC-NFR-011**, **TC-SEC-005**, **TC-PER-004** for the **Panel Colour Calibration** feature (FR-038/039, IFR-006, NFR-011, SEC-005, PER-004). **Revision 2.10.0 (2026-11-28):** **Phase 2 (FR-039 correction table + `calibrated_*` dither modes) is now implemented and executed** in `tests/test_calibration.py` (32 cases, green 2026-11-28); **NFR-011 / PER-004** (table-build memory/time) remain an *Analysis* case (partially exercised via the TC-FR-039 cold-build timing bound). The catalogue has **39 FR / 11 NFR / 6 IFR / 5 SEC / 4 PER** and **70** cases.
+**Status:** Issued — **TC-FR-037** added for **FR-037 (Configuration Channel Separation)** and **TC-IFR-004** re-worded to the 19-field schema (2.8.0); suite counts re-baselined below after the 2.8.0 run. **Revision 2.9.0 (2026-11-28):** adds **TC-FR-038**, **TC-FR-039**, **TC-IFR-006**, **TC-NFR-011**, **TC-SEC-005**, **TC-PER-004** for the **Panel Colour Calibration** feature (FR-038/039, IFR-006, NFR-011, SEC-005, PER-004). **Revision 2.10.0 (2026-11-28):** **Phase 2 (FR-039 correction table + `calibrated_*` dither modes) is now implemented and executed** in `tests/test_calibration.py` (32 cases, green 2026-11-28); **NFR-011 / PER-004** (table-build memory/time) remain an *Analysis* case (partially exercised via the TC-FR-039 cold-build timing bound). The catalogue has **40 FR / 11 NFR / 6 IFR / 5 SEC / 4 PER** and **71** cases. **Revision 2.11.0 (2026-11-30):** adds **TC-FR-040** for **FR-040 (Geometric Calibration Measurement)** — a framed / matted / rotated / perspective card is located by its corners (auto or manual) and measured without the old blind-resize 400; `tests/test_calibration.py` now carries 40 cases (green 2026-11-30).
 
 > **Revision 2.3.0 (2026-11-15):** adds **TC-FR-032** (21 automated cases, `tests/test_gallery_history.py`)
 > against the new **FR-032**. The pre-existing "Not Executed" statuses in the matrix are the v2.0.0
@@ -920,6 +920,23 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | **Actual Result** | Executed 2026-11-28 — passed (table shape `(17,17,17,3)`, bounded 0..255; deterministic per key; Floyd vs Atkinson differ; `strength=0` is a no-op; the LRU re-keys on a changed setting; cold build ≈ 2.6 s < 15 s) |
 | **Status** | Executed — Passed |
 
+#### TC-FR-040: Geometric Calibration Measurement — Framed / Matted / Perspective Card (FR-040)
+
+| Attribute | Value |
+|-----------|-------|
+| **Test Case ID** | TC-FR-040 |
+| **Requirement** | FR-040 |
+| **Title** | A card photographed in a frame / behind glass / rotated / in perspective is located by its corners (auto or manual) and measured correctly; unusable photos get a plain-English reason instead of a 400 |
+| **Priority** | High |
+| **Status** | Executed — Passed (2.11.0, `tests/test_calibration.py` `TestCalibrationGeometry` + `TestFieldAcceptance`) |
+| **Preconditions** | The 3×3 reference card (built-in PURE reference); a photo with the card inside a matte / frame, optionally rotated or perspective-warped; the Cython module available |
+| **Test Input** | (a) the PURE card in-memory, (b) the card rotated 90° inside a beige canvas, (c) a homography corner mapping, (d) a uniform-background framed card (auto-detect), (e) over- / under-exposed cards, (f) the 3 real field photos (mounted at `/shots`, CI-absent) |
+| **Test Steps** | 1. **Rotated + framed, explicit corners:** `_read_photo` on a 90°-rotated card in a matte, corners given → palette ≈ the dimmed reference, no `unexpected`. <br>2. **Homography round-trip:** the 8-param homography maps the card's 4 corners onto the marked photo corners (the geometry that makes perspective work). <br>3. **Auto-detect on a uniform background:** `_auto_corners` locates the card's bbox. <br>4. **Median outlier pass:** one wildly-different photo is dropped; the median tracks the good photos. <br>5. **Blocking flags:** a clipped (white = 1.0) photo → `overexposed`; a too-dim photo → `too_dark`; both make the batch unusable. <br>6. **Route round-trip:** POSTing 3 dimmed-card JPEGs returns a usable palette; a non-card photo makes the batch unusable (200 + `usable=false`, **not** a 400). <br>7. **Field acceptance:** the 3 real field photos open and run through `measure` without the old 400 (skips in CI; full *usable* gate = L4 with marked corners). | 
+| **Expected Result** | A framed / matted / rotated / perspective card is measurable from its corners (auto or manual); unusable photos are reported with a problem token (no 400); the palette is the sRGB median of the usable photos |
+| **Verification Method** | Test (automated + field) |
+| **Actual Result** | Executed 2026-11-30 — passed (rotated+framed card reads to ≈ the dimmed PURE reference; homography corners map exactly; auto-detect finds the card on a uniform background; median tracks the good photos; over-/under-exposure block; the route returns a usable palette for dimmed cards and `usable=false` for a non-card; the 3 real field photos open and measure without the 400) |
+| **Status** | Executed — Passed |
+
 ---
 
 ### 3.2 Non-Functional Requirements Test Cases
@@ -1408,6 +1425,7 @@ All tests run in an isolated Docker container without requiring Home Assistant o
 | TC-PER-003 | PER-003 | Test | Not Executed |
 | TC-FR-038 | FR-038 | Test | Executed — Passed (Phase 1, 22 cases in `tests/test_calibration.py`, 2026-11-28) |
 | TC-FR-039 | FR-039 | Test | Executed — Passed (Phase 2, in `tests/test_calibration.py`, 2026-11-28) |
+| TC-FR-040 | FR-040 | Test | Executed — Passed (2.11.0, geometry + field-photos acceptance in `tests/test_calibration.py`, 2026-11-30) |
 | TC-IFR-006 | IFR-006 | Test | Executed — Passed (Phase 1) |
 | TC-NFR-011 | NFR-011 | Analysis, Test | Not Executed — Planned (Phase 2) |
 | TC-SEC-005 | SEC-005 | Test | Executed — Passed (Phase 1) |
