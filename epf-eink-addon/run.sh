@@ -90,6 +90,24 @@ bashio::log.info "  Gallery Retention Days: ${GALLERY_RETENTION_DAYS}"
 
 cd /app || exit 1
 
+# --- 2.12.0: persistent data dir -------------------------------------------------------
+# All persistent state (config/config.yaml, config/calibration.json, photos/) lives under
+# $EPF_DATA_DIR. Priority: the `data_dir` add-on option (set in the HA UI) > EPF_DATA_DIR env
+# > auto-detect the Home Assistant supervisor bind-mount (first candidate that is a real mount
+# point, so settings + calibration survive an update/reinstall) > /app (bare-container fallback,
+# exactly the pre-2.12.0 behaviour).
+DATA_DIR=$(bashio::config 'data_dir')
+EPF_DATA_DIR="${DATA_DIR:-${EPF_DATA_DIR:-}}"
+if [ -z "$EPF_DATA_DIR" ]; then
+  for _d in /data/addon_configs/epf-eink-addon /data/epf-eink-addon /config /data /mnt; do
+    if grep -q " ${_d} " /proc/mounts 2>/dev/null; then EPF_DATA_DIR="$_d"; break; fi
+  done
+fi
+EPF_DATA_DIR="${EPF_DATA_DIR:-/app}"
+export EPF_DATA_DIR
+mkdir -p "$EPF_DATA_DIR/config" "$EPF_DATA_DIR/photos"
+bashio::log.info "  Data dir (settings + calibration + photos): $EPF_DATA_DIR"
+
 exec gunicorn \
     --bind 0.0.0.0:5000 \
     --workers 2 \

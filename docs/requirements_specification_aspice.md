@@ -74,7 +74,7 @@
 > palette), **FR-039** (correction table + `calibrated_*` dither modes) and **FR-040** (geometric
 > measurement — a framed / matted / rotated / perspective card located by its corners, auto or
 > manual, fixing the old blind-resize 400) are all **Implemented / Executed-Passed**. The catalogue
-> now has **40 FR / 11 NFR / 6 IFR / 5 SEC / 4 PER**.
+> now has **41 FR / 11 NFR / 6 IFR / 5 SEC / 4 PER**.
 
 ---
 
@@ -632,6 +632,20 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | **Verification** | Test |
 | **Traceability** | `calibration.py` (`_homography`, `_auto_corners`, `_cells`, `_read_photo`, `_median_palette`, `open_photo`), `app.py` (`/calibration/measure` optional `corners`), `templates/settings.html` (per-photo status, PROBLEM_TEXT, manual-corner modal), `tests/test_calibration.py` (geometry + field-photos acceptance) |
 
+#### FR-041: Persistent Data Directory (settings + calibration survive update / reinstall)
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | FR-041 |
+| **Title** | All add-on state (runtime config, calibration, previews) lives in a single, Home Assistant-persisted data directory so it survives an add-on update and a reinstall |
+| **Priority** | High |
+| **Status** | Implemented (2.12.0) |
+| **Description** | Historically every persistent file (the runtime `config.yaml`, `calibration.json`, and the `photos/` previews) lived in the container's **ephemeral** working dir (`/app`); because the base image declares no volume and the supervisor does not bind-mount `/app`, an add-on **update/reinstall** recreated the container from the image and silently **reset all user settings** (most visibly the Frame & Orientation options, FR-028/FR-029). The system SHALL therefore store all persistent state under a **single data root** (`$EPF_DATA_DIR`) that is the Home Assistant supervisor's **bind-mounted** add-on data folder: `run.sh` SHALL **auto-detect** that mount (first of a candidate list that is a real mount point in `/proc/mounts`), honour the **`data_dir` add-on option** (set in the HA UI, priority over auto-detect) and the `EPF_DATA_DIR` environment, and fall back to the working dir in a bare container (back-compat). The runtime YAML (`config_path`), the calibration file (`calibration.json`, same dir), and the previews (`photos/`) SHALL all derive from that root, so **no per-file path is left behind in the image layer**. On every settings save and calibration apply the runtime YAML + calibration SHALL be **backed up** into a `backup/` subdir (non-fatal), the app SHALL **self-heal** (restore the YAML from that backup if it is missing on start), and a **`GET /settings/backup`** endpoint SHALL serve a `.tar.gz` of `config.yaml` + `calibration.json` for an off-container backup. The **Frame & Orientation** values (and every other display setting, FR-037) remain owned by the runtime YAML and SHALL be **recovered from the persisted data root** on start — not promoted to add-on options. |
+| **Input** | The `data_dir` add-on option (optional); the HA supervisor bind-mount; the existing display settings |
+| **Output** | State files written under the persisted data root; a restorable `backup/` copy; a downloadable settings `.tar.gz` |
+| **Verification** | Test (paths derive from the data root; backup endpoint returns a tarball) + field (a saved value survives a container recreate against the same mount) |
+| **Traceability** | `run.sh` (data-dir detection + `data_dir` option), `app.py` (`_data_root`, `backup_settings`, `restore_from_backup`, `/settings/backup`), `config.yaml` (`data_dir` option), `tests/test_options_channel.py` (`TestPersistentDataDir`), `README.md` |
+
 ---
 
 ### 3.2 Non-Functional Requirements (NFR)
@@ -990,6 +1004,7 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | FR-038 | app.py, calibration.py, cpy.pyx, templates/settings.html, tests/test_calibration.py | Test | Implemented (2.9.0) |
 | FR-039 | app.py, calibration.py, cpy.pyx, templates/settings.html, tests/test_calibration.py | Test | Implemented (2.10.0) |
 | FR-040 | calibration.py, app.py, templates/settings.html, tests/test_calibration.py | Test | Implemented (2.11.0; 2.11.1 sRGB inverse; 2.11.2 brightness-extreme key + non-blocking glare + corner-modal image; 2.11.3 corner markers drawn + apply-to-all + glare-as-note) |
+| FR-041 | run.sh, app.py, config.yaml, tests/test_options_channel.py, README.md | Test | Implemented (2.12.0) |
 | IFR-006 | calibration.py, app.py | Test | Implemented (2.11.0) |
 | NFR-011 | calibration.py | Analysis | Implemented (2.10.0) |
 | SEC-005 | calibration.py, app.py | Test | Implemented (2.9.0) |

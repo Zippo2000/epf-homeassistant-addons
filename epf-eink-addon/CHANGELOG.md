@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.12.0] - 2026-12-02
+### Added — persistent data dir (FR-041): your settings & calibration survive an add-on update / reinstall
+- **Root cause of “settings reset on update”:** everything (runtime `config.yaml`, `calibration.json`, previews) lived in the container's **ephemeral** working dir `/app`; the base image declares no volume and the supervisor does not bind-mount `/app`, so an update/reinstall recreated the container from the image and **silently reset every user setting** (most visibly **Frame & Orientation**).
+- All persistent state now lives under a **single data root** (`$EPF_DATA_DIR`): `run.sh` **auto-detects** the Home Assistant supervisor's **bind-mounted** add-on data folder (first of a candidate list that is a real mount point), so settings + calibration **survive an update and a reinstall**. In a bare container it falls back to the working dir (back-compat).
+- New **`data_dir`** add-on option (set in *Configure*): pins the path explicitly, taking priority over auto-detection — use it if your supervised install mounts the folder somewhere else.
+- **Self-heal + backup:** on every settings save / calibration apply the YAML + calibration are copied into `backup/`; on start a missing YAML is restored from that backup; **`GET /settings/backup`** serves a one-click `.tar.gz` of `config.yaml` + `calibration.json` (also linked on the settings page) so a reinstall never loses your settings/calibration.
+- **Frame & Orientation (and every other display setting, FR-037)** stay owned by the runtime YAML — not promoted to add-on options — but are now **recovered from the persisted data root**, so they persist across updates without leaving the settings page.
+- Verified: a saved `frame_orientation` survives destroying + recreating the container against the same mount; full L0 **392 passed / 13 skipped**.
+
 ## [2.11.3] - 2026-12-02
 ### Fixed (calibration UI, FR-040)
 - The per-photo measurement status now reads the server's `usable` flag (the server now sends it per

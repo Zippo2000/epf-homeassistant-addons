@@ -236,6 +236,27 @@ dithering thresholds move).
   no measurement, or Strength 0, simply falls back to the plain measured-palette path.
 - **Revert:** *Reset* deletes the calibration and restores the built-in reference.
 
+### Your Settings & Calibration (data location, backup, surviving updates)
+
+Everything you change is stored in the **add-on's data folder** (not in the container image), so it
+survives an add-on **update and reinstall**:
+
+| File | What it holds |
+|------|---------------|
+| `config/config.yaml` | every display setting (source, rotation, frame orientation, sleep window, gallery cap, calibration switch, …) |
+| `config/calibration.json` | the measured panel palette + dot-gain (FR-038) |
+| `photos/` | previews, `latest.bmp`, `tracking.txt`, the gallery shots |
+
+- **Where it lives:** in Home Assistant the supervisor bind-mounts the add-on's data folder, and the
+  add-on **auto-detects** it (see the *Data dir* line in the add-on's **Startup log**). In a bare
+  Docker container it falls back to the working dir. To pin the path explicitly (e.g. on a
+  supervised install where the mount is elsewhere), set the **`data_dir`** add-on option in
+  *Configure* — it takes priority over auto-detection.
+- **Back it up before a reinstall:** open the settings page → the *Download settings* button fetches a
+  `.tar.gz` of `config.yaml` + `calibration.json` (so a reinstall never loses your settings/calibration).
+  The on-disk host path is `…/addon_configs/epf-eink-addon/` (HAOS) or `…/addons/epf-eink-addon/`
+  (supervised).
+
 ### Gallery (settings page only)
 
 **gallery_max_count**

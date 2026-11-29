@@ -19,6 +19,8 @@ import requests
 import os
 import io
 import json
+import shutil
+import tarfile
 import random
 import rawpy
 import numpy as np
@@ -332,8 +334,14 @@ _refresh_calibration_state()
 
 # =============== API CONFIGURATION ===============
 api_key: Optional[str] = os.getenv('IMMICH_API_KEY')
-photo_dir: str = os.getenv('IMMICH_PHOTO_DEST', 'photos')
-config_path: str = os.getenv('CONFIG_PATH', 'config/config.yaml')
+# Single persistent data root (2.12.0): config.yaml, calibration.json and photos/ all live
+# here. run.sh points EPF_DATA_DIR at the Home Assistant supervisor's bind-mounted add-on
+# data folder (auto-detected), so settings + calibration survive an add-on update/reinstall;
+# the bare-container default stays the working dir (back-compat). CONFIG_PATH / IMMICH_PHOTO_DEST
+# still override individually (tests, advanced use).
+_data_root: str = os.path.abspath(os.getenv('EPF_DATA_DIR', '.'))
+photo_dir: str = os.getenv('IMMICH_PHOTO_DEST') or os.path.join(_data_root, 'photos')
+config_path: str = os.getenv('CONFIG_PATH') or os.path.join(_data_root, 'config', 'config.yaml')
 tracking_file: str = os.path.join(photo_dir, 'tracking.txt')
 
 os.makedirs(photo_dir, exist_ok=True)
@@ -1285,6 +1293,7 @@ def settings() -> Any:
             with open(config_path, 'w') as f:
                 yaml.safe_dump(new_config, f)
             update_app_config(new_config)
+            backup_settings()  # 2.12.0: keep a restorable copy of settings + calibration
             return redirect(url_for('main.settings'))
         except Exception as e:
             return f"Error saving config: {str(e)}", 500
@@ -1483,7 +1492,24 @@ def calibration_apply() -> Any:
     except (OSError, TypeError, ValueError) as e:
         return jsonify({'error': f'could not store calibration: {e}'}), 500
     _refresh_calibration_state()
+    backup_settings()  # 2.12.0: keep calibration.json backed up too
     return jsonify({'ok': True, 'calibration': saved})
+
+
+@bp.route('/settings/backup', methods=['GET'])
+def settings_backup() -> Any:
+    """Download a .tar.gz of the runtime YAML + calibration.json: the one-click off-container
+    backup so a reinstall never loses your settings/calibration (2.12.0)."""
+    buf: io.BytesIO = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w:gz') as tar:
+        if os.path.exists(config_path):
+            tar.add(config_path, arcname='config.yaml')
+        cal = os.path.join(os.path.dirname(config_path), 'calibration.json')
+        if os.path.exists(cal):
+            tar.add(cal, arcname='calibration.json')
+    buf.seek(0)
+    return send_file(buf, mimetype='application/gzip', as_attachment=True,
+                     download_name='epf-eink-settings.tar.gz')
 
 
 @bp.route('/calibration/reset', methods=['POST'])
@@ -1780,7 +1806,43 @@ def _no_cache_settings_page(response):
         response.headers['Expires'] = '0'
     return response
 
+def _data_backup_dir() -> str:
+    """Directory that holds a running copy of the settings + calibration (2.12.0)."""
+    return os.path.join(_data_root, 'backup')
+
+
+def backup_settings() -> None:
+    """Copy the runtime YAML + calibration.json into backup/ so a wiped/lost file can be
+    restored (2.12.0). Non-fatal: a failure here must never break a save."""
+    try:
+        bdir = _data_backup_dir()
+        os.makedirs(bdir, exist_ok=True)
+        if os.path.exists(config_path):
+            shutil.copy2(config_path, os.path.join(bdir, 'config.yaml'))
+        cal = os.path.join(os.path.dirname(config_path), 'calibration.json')
+        if os.path.exists(cal):
+            shutil.copy2(cal, os.path.join(bdir, 'calibration.json'))
+    except Exception as e:  # pragma: no cover - defensive
+        logger.warning(f"Settings backup failed (non-fatal): {e}")
+
+
+def restore_from_backup() -> None:
+    """If the runtime YAML is missing but a backup copy exists, restore it (2.12.0).
+    Self-heals an accidental wipe within the same data generation before the app loads config."""
+    try:
+        if os.path.exists(config_path):
+            return
+        src = os.path.join(_data_backup_dir(), 'config.yaml')
+        if os.path.exists(src):
+            os.makedirs(os.path.dirname(config_path), exist_ok=True)
+            shutil.copy2(src, config_path)
+            logger.info(f"Restored {config_path} from backup after a data wipe")
+    except Exception as e:  # pragma: no cover - defensive
+        logger.warning(f"Settings restore failed (non-fatal): {e}")
+
+
 # =============== STARTUP ===============
+restore_from_backup()
 try:
     initial_config: Dict[str, Any] = ConfigFileHandler(config_path, update_app_config).config
     update_app_config(initial_config)

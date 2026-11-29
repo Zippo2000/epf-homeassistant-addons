@@ -110,8 +110,8 @@ signature (§8)
 
 | Metric | Value |
 |--------|-------|
-| **Total Test Cases** | **398** (390 offline + 8 opt-in live) |
-| **Passed** | **398** — 390 offline (L0, 2026-12-01) **+ 8 live against a real Immich and a real ComfyUI (L1, 2026-11-27, §6.10)** |
+| **Total Test Cases** | **400** (392 offline + 8 opt-in live) |
+| **Passed** | **400** — 392 offline (L0, 2026-12-02) **+ 8 live against a real Immich and a real ComfyUI (L1, 2026-11-27, §6.10)** |
 | **Failed** | 0 |
 | **Skipped** | 0 in the combined view (the L0 run skips the 8 live cases by design plus 4 Docker-integration cases that need a running container; the live cases are executed in the L1 run) |
 | **Pass Rate** | 100% |
@@ -188,15 +188,13 @@ signature (§8)
 
 | Scope | Tests | Passed | Failed | Pass Rate |
 |-------|-------|--------|--------|-----------|
-| The 19 kept options present & typed (IFR-004); the 17 display options absent from `options:`/`schema:`; `options`/`schema` key sets identical; legacy env values still seed `DEFAULT_CONFIG` (the schema trim changes no code path) | **4** | **4** | **0** | **100%** |
+| The 20 kept options present & typed (IFR-004); the 17 display options absent from `options:`/`schema:`; `options`/`schema` key sets identical; legacy env values still seed `DEFAULT_CONFIG`; **FR-041** persistent data root (paths derive from `EPF_DATA_DIR`) + `/settings/backup` tarball | **6** | **6** | **0** | **100%** |
 
-**Total: 398 collected — 390 passed offline + 4 Docker-integration + 8 live skipped in the L0 run;
-the 8 live cases pass in the L1 run (§6.1, re-run green 2026-11-27, §6.10) → 398/398, 0 failed (100 %).**
-(The per-file breakdown tables below were last fully re-counted at an earlier baseline; the 2.9.0–2.11.x
-calibration track is additive and the 2.11.1/2.11.2 deltas add **2** offline cases
-(`test_real_panel_palette_is_usable` and `test_rotated_nonpure_panel_orientation`), which is what moves
-the offline total from 388 → 390. **2.11.3 is UI-only** (per-photo `usable` flag + drawn corner markers +
-apply-to-all + glare-as-a-note) and adds no offline cases — the offline total stays 390.)
+**Total: 400 collected — 392 passed offline + 8 live skipped in the L0 run;
+the 8 live cases pass in the L1 run → 400/400, 0 failed (100 %).**
+(the 2.9.0–2.11.3 calibration track is additive — 2.11.1/2.11.2 added 2 offline cases, 388 → 390; 2.11.3 is UI-only, no cases. **2.12.0 adds 2**
+(`TestPersistentDataDir`: path derivation from the single `EPF_DATA_DIR` + the `/settings/backup` tarball endpoint), moving
+the offline total 390 → 392.)
 
 ---
 

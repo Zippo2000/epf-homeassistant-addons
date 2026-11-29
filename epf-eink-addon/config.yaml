@@ -1,5 +1,5 @@
 name: "E-Paper Photo Frame (EPF)"
-version: "2.11.3"
+version: "2.12.0"
 slug: "epf-eink-addon"
 description: "E-Ink Photo Frame with Immich and ComfyUI integration for displaying photos on E-Ink displays"
 url: "https://github.com/Zippo2000/epf-homeassistant-addons"
@@ -40,6 +40,9 @@ options:
   comfyui_workflows: ""
   comfyui_active_workflow: ""
   log_level: "info"
+  # 2.12.0: optional pin for the persistent data dir (holds config.yaml, calibration.json,
+  # photos/). Empty = auto-detect the Home Assistant supervisor bind-mount (survives updates).
+  data_dir: ""
 schema:
   image_source: "list(immich|comfyui_ha|comfyui_direct)"
   immich_api_key: "str"
@@ -60,3 +63,4 @@ schema:
   comfyui_workflows: "str?"
   comfyui_active_workflow: "str?"
   log_level: "list(debug|info|warning|error)"
+  data_dir: "str?"

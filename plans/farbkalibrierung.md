@@ -882,3 +882,42 @@ bestätigt + auf alle anwenden + Glare als Note)/`TC-FR-040` (Status/Aktuell + B
 `TESTSPEC`/`ANALYSE` `Stand` v2.11.3, `AGENTS.md`, `docs/test_report_aspice.md`-Delta — alles im selben
 Commit. **Kein Wire/Provider/Firmware-Change** (Farbcodes `{0,1,2,3,5,6}`, 6-Farben-Invariant,
 `palette=None` byte-identisch). L1/L3 unverändert; **L1 vor dem Tag-Schnitt re-fahren**.
+
+## 15.18 v2.12.0 — Einstellungen überleben ein Add-on-**Update/Reinstall** (FR-041, Protokoll)
+
+**Problem (Feld-Report):** Frame & Orientation (und damit *jede* Display-Einstellung) wurde nach einem
+Add-on-Update zurückgesetzt — „super nervig". Kalibrierung: wohin?
+
+**Wurzelursache.** Alle persistenten Dateien (Runtime-`config.yaml`, `calibration.json`, `photos/`)
+lagen unter dem **ephemenen** Working-Dir `/app`. Das Base-Image deklariert **kein** `VOLUME`, und der
+Supervisor **bindet `/app` nicht** ein → ein Update/Reinstall erzeugt den Container neu aus dem Image und
+**reset stumm jede Einstellung** (deutlich sichtbar beim Frame-Flip). Verifiziert: Base-Image hat keinen
+Mount unter `/app`/`/config`/`/data`.
+
+**Fix (2.12.0, additive, wire-/provider-seitig kein Change).**
+- **Ein Daten-Root** `EPF_DATA_DIR`: `config_path`, `calibration.json` (gleicher Ordner) und `photos/`
+  leiten sich **alle** davon ab — nichts bleibt in der Image-Schicht.
+- `run.sh` **erkennt den Supervisor-Bind-Mount** (erster Kandidat in `/proc/mounts`:
+  `/data/addon_configs/epf-eink-addon`, `/data/epf-eink-addon`, `/config`, `/data`, `/mnt`); Priority:
+  `data_dir`-**Add-on-Option** (HA-UI) > `EPF_DATA_DIR`-Env > Auto-Erkennung > `/app` (Fallback,
+  Back-Kompatibilität). In einem leeren Container bleibt es `/app`.
+- **Self-Heal + Backup:** bei jedem Speichern/Apply wird YAML+Kalibrierung nach `backup/` kopiert
+  (nicht fatal); beim Start wird eine fehlende YAML aus dem Backup wiederhergestellt;
+  **`GET /settings/backup`** liefert ein 1-Klick-`.tar.gz` (config+calibration), auch auf der
+  Settings-Seite verlinkt → **off-Container-Backup**, ein Reinstall verliert nichts.
+- **Frame & Orientation bleiben in der Runtime-YAML** (FR-037: keine Add-on-Optionen) — werden aber
+  jetzt **aus dem persistenten Daten-Root wiederhergestellt** → überleben Update/Reinstall ohne die
+  Settings-Seite zu verlassen.
+
+**Verifikation.**
+- Auto-Erkennung isoliert getestet: Named-Volume auf `/config` gemountet → `EPF_DATA_DIR=/config`
+  (nicht-existierende Kandidaten übersprungen).
+- **Update-Simulation:** Container A (landscape→portrait) **zerstört** → Container B (selbes Named-Volume)
+  → **`frame_orientation: portrait` überlebt** (vor 2.12.0 verloren).
+- L0 **392 passed / 13 skipped** (neu: `TestPersistentDataDir` — Pfableitung + Backup-Endpoint); keine
+  Regression.
+- `data_dir` ist eine der 20 Add-on-Optionen (IFR-004 `test_options_channel.py` aktualisiert: 19→20).
+
+**Release v2.12.0** (Minor, neues Feature): `config.yaml` → 2.12.0, `CHANGELOG`, **FR-041** +
+**TC-FR-041** (ASPICE), `README` (Daten-Ort/Backup/überlebt Update), `TESTSPEC`/`ANALYSE` `Stand` v2.12.0,
+`AGENTS.md` (392/400, 2.12.0) — alles im selben Commit. **Kein Wire/Provider/Firmware-Change.**

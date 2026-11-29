@@ -22,7 +22,7 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANIFEST_PATH = os.path.join(HERE, '..', 'config.yaml')
 
-# The 19 options the manifest SHALL offer (FR-037 clause 1; IFR-004).
+# The 20 options the manifest SHALL offer (FR-037 clause 1; IFR-004).
 KEPT_OPTIONS = (
     'image_source',
     'immich_api_key', 'immich_url', 'album_name',
@@ -33,6 +33,7 @@ KEPT_OPTIONS = (
     'comfyui_workflow_json', 'comfyui_checkpoint',
     'comfyui_workflows', 'comfyui_active_workflow',
     'log_level',
+    'data_dir',
 )
 
 # The exact schema types of the kept options (IFR-004).
@@ -56,6 +57,7 @@ KEPT_SCHEMAS = {
     'comfyui_workflows': 'str?',
     'comfyui_active_workflow': 'str?',
     'log_level': 'list(debug|info|warning|error)',
+    'data_dir': 'str?',
 }
 
 # The 17 display/behaviour settings the manifest SHALL NOT offer (FR-037 clause 2).
@@ -76,7 +78,7 @@ def manifest():
 
 
 def test_kept_options_present_and_typed(manifest):
-    """All 19 connection/secret/source options exist in `options:` and `schema:` with
+    """All 20 connection/secret/source/infra options exist in `options:` and `schema:` with
     the IFR-004 types."""
     for key in KEPT_OPTIONS:
         assert key in manifest['options'], f'{key} missing from options:'
@@ -138,3 +140,40 @@ def test_seed_path_survives_removed_schema(tmp_path):
     assert app_mod.DEFAULT_CONFIG['frame_orientation'] == 'portrait'
     assert app_mod.DEFAULT_CONFIG['immich']['sleep_start_hour'] == 22
     assert app_mod.DEFAULT_CONFIG['gallery']['max_count'] == 42
+
+
+class TestPersistentDataDir:
+    """TC-FR-041 — Persistent data dir (2.12.0): all state lives under one data root so it
+    survives a Home Assistant add-on update/reinstall (which recreates the ephemeral /app)."""
+
+    def test_paths_derive_from_data_root(self, tmp_path):
+        data_root = tmp_path / 'epfdata'
+        data_root.mkdir()
+        mock_ntp_client = MagicMock()
+        mock_ntp_response = MagicMock()
+        mock_ntp_response.tx_time = 1700000000.0
+        mock_ntp_client.request.return_value = mock_ntp_response
+        env = {
+            'IMMICH_API_KEY': 'k',
+            'IMMICH_URL': 'http://t.local',
+            'ADDON_VERSION': '9.9.9-test',
+            'BUILD_TIMESTAMP': '2026-01-01 00:00:00 UTC',
+            'LOG_LEVEL': 'WARNING',
+            # No CONFIG_PATH / IMMICH_PHOTO_DEST -> both derive from EPF_DATA_DIR.
+            'EPF_DATA_DIR': str(data_root),
+        }
+        with patch.dict(os.environ, env):
+            with patch('ntplib.NTPClient', return_value=mock_ntp_client):
+                with patch('watchdog.observers.Observer', return_value=MagicMock()):
+                    for mod_name in list(sys.modules):
+                        if mod_name == 'app' or mod_name.startswith('app.'):
+                            del sys.modules[mod_name]
+                    import app as app_mod
+        assert app_mod.config_path == str(data_root / 'config' / 'config.yaml')
+        assert app_mod.photo_dir == str(data_root / 'photos')
+
+    def test_settings_backup_endpoint_returns_a_tarball(self, app_module, flask_client):
+        """The one-click off-container backup (/settings/backup) returns a non-empty tarball."""
+        resp = flask_client.get('/settings/backup')
+        assert resp.status_code == 200
+        assert len(resp.data) > 0
