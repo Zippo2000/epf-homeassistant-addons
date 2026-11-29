@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.12.1] - 2026-12-02
+### Fixed / Improved — UI accessibility & robustness (web-design-guidelines audit)
+- **P0 (accessibility):** corner-marking now has a keyboard path (`tabindex`, `role="button"`, `aria-label`) + 4×2 manual pixel inputs as fallback; removed the duplicate `id="notification"` element; added `role="status"` + `aria-live="polite"` to the toast; added `aria-label` to `#cornerPhotoSelect` and `#calibration_photos`; added `aria-hidden="true"` to all 29 decorative inline SVGs.
+- **P1 (forms/focus/theme):** range-slider `:focus-visible` ring; `#immich_url` corrected to `type="url"`; Save button now disables + shows spinner during POST (prevents double-submit); `color-scheme: light/dark` + `<meta theme-color>`; `@media (prefers-reduced-motion: reduce)` stops all CSS animations; sidebar tabs deep-link via `?tab=` (restored on load); “Cleanup Old Previews” now asks for confirmation before deleting.
+- **P2 (nice-to-have):** lightbox + corner image set explicit `width`/`height` from `naturalWidth/Height` (CLS mitigation); replaced `...` with `…` in 3 JS strings; `autocomplete="off"` on all 14 text/url form inputs; `touch-action: manipulation` + `overscroll-behavior: contain`; `content-visibility: auto` on gallery items.
+- All UI text remains English. L0: 392 passed / 13 skipped.
+
 ## [2.12.0] - 2026-12-02
 ### Added — persistent data dir (FR-041): your settings & calibration survive an add-on update / reinstall
 - **Root cause of “settings reset on update”:** everything (runtime `config.yaml`, `calibration.json`, previews) lived in the container's **ephemeral** working dir `/app`; the base image declares no volume and the supervisor does not bind-mount `/app`, so an update/reinstall recreated the container from the image and **silently reset every user setting** (most visibly **Frame & Orientation**).

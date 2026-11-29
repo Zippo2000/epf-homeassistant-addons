@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#060a1e">
     <meta name="referrer" content="no-referrer">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'">
     <title>E-Paper Photo Frame — Settings</title>
@@ -19,6 +20,7 @@
             --text-xl: 1.375rem; --text-2xl: 1.75rem;
         }
         body[data-theme="light"] {
+            color-scheme: light;
             --surface-0: #f4f6fb;
             --surface-1: #ffffff;
             --surface-2: #e9edf6;
@@ -38,6 +40,7 @@
             --shadow-md: 0 4px 16px rgba(23, 28, 46, 0.08);
         }
         body[data-theme="dark"] {
+            color-scheme: dark;
             --surface-0: #060a1e;
             --surface-1: #0d1330;
             --surface-2: #151d44;
@@ -58,6 +61,8 @@
         }
         /* ============ Base ============ */
         * { margin: 0; padding: 0; box-sizing: border-box; }
+        button, a { touch-action: manipulation; }
+        .modal-overlay, #lightbox { overscroll-behavior: contain; }
         body {
             font-family: var(--font-family);
             background: var(--surface-0);
@@ -254,6 +259,7 @@
         .gallery-item {
             background: var(--surface-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
             overflow: hidden; box-shadow: var(--shadow-sm);
+            content-visibility: auto;
             transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
         }
         .gallery-item:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
@@ -315,6 +321,7 @@
             width: 100%; height: 5px; border-radius: var(--radius-pill);
             background: var(--border); outline: none; cursor: pointer;
         }
+        input[type="range"]:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
         input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none; appearance: none;
             width: 18px; height: 18px; border-radius: 50%;
@@ -446,6 +453,7 @@
         @keyframes slideInRight { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
         @keyframes spin { to { transform: rotate(360deg); } }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        @media (prefers-reduced-motion: reduce) { .health-dot, .view.active, .status-bar.active, .spinner, .modal-overlay.visible { animation: none !important; } }
         @keyframes expandDown { from { max-height: 0; } to { max-height: 2000px; } }
         /* ============ Mobile ============ */
         @media (max-width: 768px) {
@@ -468,41 +476,37 @@
     </style>
 </head>
 <body data-theme="dark" data-orientation="{{ config.get('frame_orientation', 'landscape') }}">
-    <!-- notification -->
-    <div id="notification" class="notification">
-        <h4 id="notificationTitle"></h4>
-        <p id="notificationMessage"></p>
-    </div>
+
 
     <div class="app-shell">
         <!-- ============ Sidebar ============ -->
         <aside class="sidebar">
             <div class="sidebar-logo">
                 <div class="logo-mark">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
                 </div>
                 <div class="logo-text">E-Paper Photo Frame<small>EPF Add-on</small></div>
             </div>
 
             <nav class="sidebar-nav" aria-label="Sections">
                 <button type="button" class="nav-item active" data-tab="dashboard" onclick="switchTab(this)">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
                     Dashboard
                 </button>
                 <button type="button" class="nav-item" data-tab="source" onclick="switchTab(this)">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                     Image Source
                 </button>
                 <button type="button" class="nav-item" data-tab="display" onclick="switchTab(this)">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
                     Display
                 </button>
                 <button type="button" class="nav-item" data-tab="schedule" onclick="switchTab(this)">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
                     Schedule
                 </button>
                 <button type="button" class="nav-item" data-tab="gallery" onclick="switchTab(this)">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
                     Gallery
                 </button>
             </nav>
@@ -521,14 +525,14 @@
                     <span id="healthText">Checking status…</span>
                 </span>
                 <span id="batteryStatus" class="pill pill-muted" style="display:none">
-                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2M6 11v2M10 11v2"/></svg>
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2M6 11v2M10 11v2"/></svg>
                     <b id="batteryPercentageHeader">--</b>
                     <span id="batteryVoltageHeader" class="pill-muted"></span>
                 </span>
                 <span id="batteryTimestampHeader" class="pill pill-muted" style="display:none"></span>
                 <span class="spacer"></span>
                 <button type="button" id="theme-toggle" class="icon-btn" onclick="toggleTheme()" aria-label="Toggle theme">
-                    <span id="themeIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
+                    <span id="themeIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
                 </button>
             </div>
 
@@ -539,7 +543,7 @@
 
                 {% if error %}
                 <div class="status-bar error">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
                     <span>{{ error }}</span>
                 </div>
                 {% endif %}
@@ -584,11 +588,11 @@
 
                 <div class="actions-row">
                     <button type="button" id="prepareBtn" class="btn btn-primary" onclick="prepareNewPhoto()">
-                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/></svg>
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/></svg>
                         Prepare new photo
                     </button>
                     <button type="button" id="cleanupBtn" class="btn btn-secondary" onclick="cleanupPreviews()">
-                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
                         Cleanup Old Previews
                     </button>
                     <button type="button" class="btn btn-ghost" onclick="switchTab(document.querySelector('[data-tab=gallery]'))">Browse gallery</button>
@@ -605,7 +609,7 @@
 
                     <div class="actions-row">
                         <button type="button" class="btn btn-primary" onclick="handleSubmitSave()">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
                             Save
                         </button>
                         <button type="button" class="btn btn-ghost danger" onclick="showResetConfirmation('source')">Reset to Default</button>
@@ -626,18 +630,18 @@
 
                     <div class="card" id="immichConfig">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
                             <span class="card-title">Immich</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
                         <div class="card-body">
                             <div class="form-group">
                                 <label for="immich_url">Immich Server URL:</label>
-                                <input type="text" id="immich_url" name="immich_url" value="{{ config['immich']['url'] }}" placeholder="http://immich.example.com:2283">
+                                <input type="url" id="immich_url" name="immich_url" autocomplete="off" value="{{ config['immich']['url'] }}" placeholder="http://immich.example.com:2283">
                             </div>
                             <div class="form-group">
                                 <label for="album_name">Album Name:</label>
-                                <input type="text" id="album_name" name="album_name" value="{{ config['immich']['album'] }}" placeholder="eink">
+                                <input type="text" id="album_name" name="album_name" autocomplete="off" value="{{ config['immich']['album'] }}" placeholder="eink">
                             </div>
                             <div class="form-group">
                                 <label>Immich API Key <span style="font-weight:400;color:var(--text-tertiary)">(set once in the add-on options — secret, never stored here)</span>:</label>
@@ -655,19 +659,19 @@
 
                     <div class="card" id="comfyuiHAConfig">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="9" width="20" height="12" rx="2"/><path d="M12 9v8M6 17h.01M18 17h.01M12 3l4 4-4 4-4-4z"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="9" width="20" height="12" rx="2"/><path d="M12 9v8M6 17h.01M18 17h.01M12 3l4 4-4 4-4-4z"/></svg></span>
                             <span class="card-title">ComfyUI via Home Assistant</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
                         <div class="card-body">
                             <div class="form-group">
                                 <label for="ha_url">Home Assistant URL:</label>
-                                <input type="url" id="ha_url" name="ha_url" value="{{ config.get('comfyui', {}).get('ha_url', '') }}" placeholder="http://homeassistant.local:8123">
+                                <input type="url" id="ha_url" name="ha_url" autocomplete="off" value="{{ config.get('comfyui', {}).get('ha_url', '') }}" placeholder="http://homeassistant.local:8123">
                                 <p class="small-text">Token: set <span style="font-family:var(--font-mono)">ha_api_token</span> in the add-on options {% if runtime_status and runtime_status.get('ha_api_token_set') %}(&#10003; set){% else %}(&mdash; not set){% endif %}.</p>
                             </div>
                             <div class="form-group">
                                 <label for="comfyui_entity_id">ComfyUI Entity ID:</label>
-                                <input type="text" id="comfyui_entity_id" name="comfyui_entity_id" value="{{ config.get('comfyui', {}).get('entity_id', '') }}" placeholder="camera.comfyui" list="entity-id-suggestions">
+                                <input type="text" id="comfyui_entity_id" name="comfyui_entity_id" autocomplete="off" value="{{ config.get('comfyui', {}).get('entity_id', '') }}" placeholder="camera.comfyui" list="entity-id-suggestions">
                                 <datalist id="entity-id-suggestions">
                                     <option value="camera.comfyui">
                                     <option value="image.comfyui">
@@ -678,14 +682,14 @@
                     </div>
                     <div class="card" id="comfyuiDirectConfig">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
                             <span class="card-title">ComfyUI direct API</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
                         <div class="card-body">
                             <div class="form-group">
                                 <label for="comfyui_direct_url">ComfyUI Server URL:</label>
-                                <input type="url" id="comfyui_direct_url" name="comfyui_direct_url" value="{{ config.get('comfyui', {}).get('direct_url', '') }}" placeholder="http://comfyui.example.com:8188">
+                                <input type="url" id="comfyui_direct_url" name="comfyui_direct_url" autocomplete="off" value="{{ config.get('comfyui', {}).get('direct_url', '') }}" placeholder="http://comfyui.example.com:8188">
                             </div>
                             <div class="form-group">
                                 <label for="comfyui_workflow_json">Workflow JSON (optional, overrides the named workflow):</label>
@@ -696,7 +700,7 @@
 
                     <div class="card" id="comfyuiCommonConfig">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>
                             <span class="card-title">ComfyUI &mdash; Common Settings</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
@@ -730,7 +734,7 @@
 
                             <div class="form-group">
                                 <label for="comfyui_checkpoint">Checkpoint:</label>
-                                <input type="text" id="comfyui_checkpoint" name="comfyui_checkpoint" value="{{ config.get('comfyui', {}).get('checkpoint', '') }}" placeholder="sdxl-turbo-1.0.safetensors">
+                                <input type="text" id="comfyui_checkpoint" name="comfyui_checkpoint" autocomplete="off" value="{{ config.get('comfyui', {}).get('checkpoint', '') }}" placeholder="sdxl-turbo-1.0.safetensors">
                             </div>
 
                             <div class="form-group">
@@ -747,7 +751,7 @@
                     </div>
                     <div class="card">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span>
                             <span class="card-title">Named Workflows</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
@@ -759,7 +763,7 @@
                                 <div class="wf-slot {% if w %}open{% endif %}" id="wfSlot{{ slot }}">
                                     <div class="wf-slot-header">
                                         <label for="wf_{{ slot }}_name" style="font-size:var(--text-sm);font-weight:600;color:var(--text-secondary)">Slot {{ slot }} name</label>
-                                        <input type="text" id="wf_{{ slot }}_name" name="wf_{{ slot }}_name" value="{{ w.get('name', '') }}" maxlength="32" placeholder="workflow name">
+                                        <input type="text" id="wf_{{ slot }}_name" name="wf_{{ slot }}_name" autocomplete="off" value="{{ w.get('name', '') }}" maxlength="32" placeholder="workflow name">
                                         <button type="button" class="btn btn-ghost slot-toggle" onclick="toggleWfSlot({{ slot }})">{% if w %}Hide{% else %}Expand{% endif %}</button>
                                     </div>
                                     <div class="wf-slot-body">
@@ -778,31 +782,31 @@
                                             </div>
                                             <div class="form-group">
                                                 <label for="wf_{{ slot }}_prompt_node">Prompt node id:</label>
-                                                <input type="text" id="wf_{{ slot }}_prompt_node" name="wf_{{ slot }}_prompt_node" value="{{ w.get('prompt_node', '') }}">
+                                                <input type="text" id="wf_{{ slot }}_prompt_node" name="wf_{{ slot }}_prompt_node" autocomplete="off" value="{{ w.get('prompt_node', '') }}">
                                             </div>
                                             <div class="form-group">
                                                 <label for="wf_{{ slot }}_prompt_input">Prompt input field:</label>
-                                                <input type="text" id="wf_{{ slot }}_prompt_input" name="wf_{{ slot }}_prompt_input" value="{{ w.get('prompt_input', 'text') }}">
+                                                <input type="text" id="wf_{{ slot }}_prompt_input" name="wf_{{ slot }}_prompt_input" autocomplete="off" value="{{ w.get('prompt_input', 'text') }}">
                                             </div>
                                             <div class="form-group">
                                                 <label for="wf_{{ slot }}_negative_node">Negative prompt node id (optional):</label>
-                                                <input type="text" id="wf_{{ slot }}_negative_node" name="wf_{{ slot }}_negative_node" value="{{ w.get('negative_node', '') }}">
+                                                <input type="text" id="wf_{{ slot }}_negative_node" name="wf_{{ slot }}_negative_node" autocomplete="off" value="{{ w.get('negative_node', '') }}">
                                             </div>
                                             <div class="form-group">
                                                 <label for="wf_{{ slot }}_negative_input">Negative input field:</label>
-                                                <input type="text" id="wf_{{ slot }}_negative_input" name="wf_{{ slot }}_negative_input" value="{{ w.get('negative_input', 'text') }}">
+                                                <input type="text" id="wf_{{ slot }}_negative_input" name="wf_{{ slot }}_negative_input" autocomplete="off" value="{{ w.get('negative_input', 'text') }}">
                                             </div>
                                             <div class="form-group">
                                                 <label for="wf_{{ slot }}_seed_node">Seed node id (optional):</label>
-                                                <input type="text" id="wf_{{ slot }}_seed_node" name="wf_{{ slot }}_seed_node" value="{{ w.get('seed_node', '') }}">
+                                                <input type="text" id="wf_{{ slot }}_seed_node" name="wf_{{ slot }}_seed_node" autocomplete="off" value="{{ w.get('seed_node', '') }}">
                                             </div>
                                             <div class="form-group">
                                                 <label for="wf_{{ slot }}_sampler">Sampler:</label>
-                                                <input type="text" id="wf_{{ slot }}_sampler" name="wf_{{ slot }}_sampler" value="{{ w.get('sampler', '') }}">
+                                                <input type="text" id="wf_{{ slot }}_sampler" name="wf_{{ slot }}_sampler" autocomplete="off" value="{{ w.get('sampler', '') }}">
                                             </div>
                                             <div class="form-group">
                                                 <label for="wf_{{ slot }}_scheduler">Scheduler:</label>
-                                                <input type="text" id="wf_{{ slot }}_scheduler" name="wf_{{ slot }}_scheduler" value="{{ w.get('scheduler', '') }}">
+                                                <input type="text" id="wf_{{ slot }}_scheduler" name="wf_{{ slot }}_scheduler" autocomplete="off" value="{{ w.get('scheduler', '') }}">
                                             </div>
                                             <div class="form-group">
                                                 <label for="wf_{{ slot }}_steps">Steps (1–200):</label>
@@ -836,7 +840,7 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
                             <span class="card-title">Frame &amp; Rotation</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
@@ -886,7 +890,7 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
                             <span class="card-title">Overlay &amp; Dithering</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
@@ -913,7 +917,7 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.5 3.8"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.5 3.8"/></svg></span>
                             <span class="card-title">Panel Colour Calibration</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
@@ -952,7 +956,7 @@
                             <div class="form-group">
                                 <div class="calibration-actions">
                                     <button type="button" class="btn btn-secondary" onclick="calibShowCard()">Show card on the frame</button>
-                                    <input type="file" id="calibration_photos" name="calibration_photos" accept="image/*" multiple onchange="calibManualEnabled()">
+                                    <input type="file" id="calibration_photos" name="calibration_photos" accept="image/*" multiple aria-label="Select 3-8 photos of the calibration card" onchange="calibManualEnabled()">
                                     <button type="button" class="btn btn-secondary" onclick="calibMeasure()">Upload &amp; measure</button>
                                     <button type="button" class="btn btn-secondary" id="calibManualBtn" onclick="calibOpenCornerModal()" disabled>Mark card corners manually</button>
                                     <button type="button" class="btn btn-primary" id="calibApplyBtn" onclick="calibApply()" disabled>Apply</button>
@@ -967,7 +971,7 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
                             <span class="card-title">Color &amp; Contrast</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
@@ -1014,7 +1018,7 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
                             <span class="card-title">Sleep Window &amp; Wake-up</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
@@ -1056,7 +1060,7 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
                             <span class="card-title">Archive</span>
                             <span class="channel-badge">runtime YAML</span>
                         </div>
@@ -1077,13 +1081,13 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
+                            <span class="card-header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
                             <span class="card-title">History</span>
                         </div>
                         <div class="card-body">
                             <div class="gallery-controls">
                                 <button type="button" class="btn btn-secondary" onclick="loadGallery()">
-                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/></svg>
+                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/></svg>
                                     Refresh
                                 </button>
                                 <span id="galleryCount" class="gallery-count">Loading…</span>
@@ -1101,7 +1105,7 @@
         </div>
     </div>
 
-    <div id="notification"></div>
+    <div id="notification" role="status" aria-live="polite"></div>
 
     <!-- ============ Confirm modals (2.4.3b) ============ -->
     <div id="confirmModal" class="modal-overlay" aria-hidden="true">
@@ -1119,11 +1123,24 @@
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cornerTitle" style="max-width:560px">
             <h3 id="cornerTitle">Mark the card's 4 corners</h3>
             <p class="small-text">Pick the photo, then <b>click the four corners</b> of the calibration card on it (any order). Use this when the card is in a frame or behind glass and automatic detection fails. By default the same four corners are <b>applied to all photos</b> (it is the same framed card) &mdash; untick below to mark only this photo.</p>
-            <select id="cornerPhotoSelect" class="form-control"></select>
-            <div id="cornerImgWrap" style="position:relative;display:inline-block;max-width:100%;margin:8px 0;cursor:crosshair;border:1px solid var(--border)">
+            <select id="cornerPhotoSelect" class="form-control" aria-label="Select the photo to mark"></select>
+            <div id="cornerImgWrap" tabindex="0" role="button" aria-label="Set calibration corners" style="position:relative;display:inline-block;max-width:100%;margin:8px 0;cursor:crosshair;border:1px solid var(--border)">
                 <img id="cornerImg" alt="Calibration card photo" style="display:block;max-width:100%;max-height:62vh;margin:0 auto;pointer-events:none">
                 <div class="corner-dots" id="cornerDots"></div>
             </div>
+            <fieldset id="cornerManualInputs" style="border:1px solid var(--border);border-radius:var(--radius-md);padding:0.75rem;margin:8px 0;display:none">
+                <legend style="font-size:var(--text-xs);font-weight:600;color:var(--text-secondary)">Enter corner coordinates (pixel):</legend>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-xs)">
+                    <label style="font-size:var(--text-xs)">Corner 1 X<input type="number" id="cornerX0" min="0" style="width:5rem;margin-left:0.4rem"></label>
+                    <label style="font-size:var(--text-xs)">Corner 1 Y<input type="number" id="cornerY0" min="0" style="width:5rem;margin-left:0.4rem"></label>
+                    <label style="font-size:var(--text-xs)">Corner 2 X<input type="number" id="cornerX1" min="0" style="width:5rem;margin-left:0.4rem"></label>
+                    <label style="font-size:var(--text-xs)">Corner 2 Y<input type="number" id="cornerY1" min="0" style="width:5rem;margin-left:0.4rem"></label>
+                    <label style="font-size:var(--text-xs)">Corner 3 X<input type="number" id="cornerX2" min="0" style="width:5rem;margin-left:0.4rem"></label>
+                    <label style="font-size:var(--text-xs)">Corner 3 Y<input type="number" id="cornerY2" min="0" style="width:5rem;margin-left:0.4rem"></label>
+                    <label style="font-size:var(--text-xs)">Corner 4 X<input type="number" id="cornerX3" min="0" style="width:5rem;margin-left:0.4rem"></label>
+                    <label style="font-size:var(--text-xs)">Corner 4 Y<input type="number" id="cornerY3" min="0" style="width:5rem;margin-left:0.4rem"></label>
+                </div>
+            </fieldset>
             <p id="cornerHint" class="small-text">0 of 4 corners placed.</p>
             <label style="display:flex;align-items:center;gap:var(--space-sm);margin:var(--space-sm) 0;font-size:var(--text-sm);color:var(--text-secondary)">
                 <input type="checkbox" id="cornerApplyAll" checked style="width:auto">
@@ -1187,6 +1204,7 @@
             if (target) target.classList.add('active');
             var btn = document.querySelector('.sidebar-nav [data-tab="' + tabName + '"]');
             if (btn) btn.classList.add('active');
+            history.replaceState(null, '', '?tab=' + tabName);
             // Lazy-load gallery on first open
             if (tabName === 'gallery') loadGallery();
         }
@@ -1351,9 +1369,9 @@
             if (!btn || !status) return;
 
             btn.disabled = true;
-            btn.innerHTML = '<span class="spinner"></span> Preparing...';
+            btn.innerHTML = '<span class="spinner"></span> Preparing\u2026';
             status.className = 'status-bar processing active';
-            status.textContent = 'Fetching/generating new photo...';
+            status.textContent = 'Fetching/generating new photo\u2026';
 
             fetch('./prepare-photo', { method: 'POST' })
                 .then(function (response) { return response.json(); })
@@ -1381,6 +1399,7 @@
 
         // Cleanup Previews
         function cleanupPreviews() {
+            if (!confirm('Remove all old preview files?')) return;
             fetch('./cleanup-previews', { method: 'POST' })
                 .then(function (response) { return response.json(); })
                 .then(function (data) {
@@ -1399,7 +1418,7 @@
             if (galleryLoaded) return;
             var body = safeGet('galleryBody');
             if (!body) return;
-            body.innerHTML = '<div class="gallery-empty" style="grid-column:1/-1;color:var(--text-tertiary);font-size:var(--text-sm)">Loading previews...</div>';
+            body.innerHTML = '<div class="gallery-empty" style="grid-column:1/-1;color:var(--text-tertiary);font-size:var(--text-sm)">Loading previews\u2026</div>';
             fetch('./api/gallery-previews')
                 .then(function (response) { return response.json(); })
                 .then(function (data) {
@@ -1517,6 +1536,7 @@
             caption.textContent = item.caption;
             img.alt = item.caption || 'Photo preview';
             img.src = item.src;
+            img.onload = function () { img.style.width = img.naturalWidth + 'px'; img.style.height = img.naturalHeight + 'px'; };
 
             var navigable = items.length > 1;
             var prev = safeGet('lightboxPrev'), next = safeGet('lightboxNext');
@@ -1663,6 +1683,8 @@
         }
 
         function submitForm(form) {
+            var saveButtons = document.querySelectorAll('[onclick="handleSubmitSave()"]');
+            saveButtons.forEach(function (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving\u2026'; });
             var formData = new FormData(form);
             fetch('./', { method: 'POST', body: formData })
                 .then(function (response) {
@@ -1676,6 +1698,9 @@
                 })
                 .catch(function (error) {
                     showNotification('Error saving settings: ' + error.message, 'error');
+                })
+                .finally(function () {
+                    saveButtons.forEach(function (btn) { btn.disabled = false; btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg> Save'; });
                 });
         }
         // Reset (per section, 2.7.1): each settings tab carries its own Save / Reset row, and a
@@ -1890,6 +1915,8 @@
             img.onload = function () {
                 calibCornerDims = { w: img.naturalWidth, h: img.naturalHeight };
                 calibUpdateCornerHint();
+                img.style.width = img.naturalWidth + 'px';
+                img.style.height = img.naturalHeight + 'px';
             };
             // A base64 data URL (not an object URL) so the photo always renders -- blob: URLs can
             // fail to load inside the HA ingress panel, which is exactly why the modal otherwise shows
@@ -2009,6 +2036,11 @@
             var yearEl = safeGet('copyrightYearValue');
             if (yearEl) yearEl.textContent = new Date().getFullYear();
 
+            var tabParam = new URLSearchParams(location.search).get('tab');
+            if (tabParam) {
+                var tabBtn = document.querySelector('[data-tab="' + tabParam + '"]');
+                if (tabBtn) switchTab(tabBtn);
+            }
             checkHealth();
             updatePhotoStatus();
             updateBatteryInfo();
