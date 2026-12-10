@@ -352,7 +352,8 @@ before quoting them.**
   were unified to 6 in the 14.1 pass; if "7-colour" resurfaces anywhere, treat it as a regression.
 - **The ASPICE test report must track the suite.** `docs/test_report_aspice.md` was re-baselined
   to the multi-source v2 suite in the 14.6 pass and is re-counted with each release (currently the
-  **392 offline passed (13 live/optional auto-skip offline) = 400**-case suite, **2.12.0**, re-counted 2026-12-02 — **L0 re-ran green on
+  **392 offline passed (13 live/optional auto-skip offline) = 400**-case suite, **2.12.0**, re-counted 2026-12-02 (suite unchanged since —
+  **2.12.1–2.12.3** were UI-only accessibility/robustness fixes from the `plans/ui-web-guidelines.md` audit, all 20 findings closed) — **L0 re-ran green on
   2026-12-02** (392 passed, 13 skipped); the L1/L3 numbers stand from the earlier runs (the 2.9.0/2.10.0/2.11.x
   calibration diff is additive — `palette=None` keeps the uncalibrated path byte-identical, Phase 2's correction is a
   NumPy pre-pass, and **2.11.0–2.11.3's geometric measurement is input-side only** (no wire/provider change; 2.11.1 fixed the

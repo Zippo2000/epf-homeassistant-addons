@@ -55,8 +55,8 @@ Der zentrale Designgedanke bleibt identisch zum Ursprung — **Trennung von Bere
 
 Dazu: **`/health`** (quellen-unabhängig), **Prepare/Deliver-Entkopplung** (Foto vorher vorbereiten,
 später liefern), **Preview-Galerie**, **Dark Mode**, **CSP-Härtung** und ein **ASPICE-Doku- &
-Test-Paket** (39 FR + 11 NFR + 6 IFR + 5 SEC + 4 PER; **381** vollständig gemoockte Pytest-Fälle,
-Stand v2.12.2, dazu 8 Live-Fälle im opt-in-Tier).
+Test-Paket** (39 FR + 11 NFR + 6 IFR + 5 SEC + 4 PER; **392** vollständig gemoockte Pytest-Fälle,
+Stand v2.12.3, dazu 8 Live-Fälle im opt-in-Tier).
 
 **Ergebnis:** Frame-Refresh im Sekundenbereich, minimale Geräte-Leistung, und — neu — die Möglichkeit,
 den Rahmen mit **KI-generierten Bildern** zu betreiben, die sich per Prompt-Vorlage an
@@ -123,8 +123,8 @@ Uhrzeit/Jahreszeit/„Wetter“ anpassen lassen und durch ein Tageslimit vor GPU
 | `epf-eink-addon/requirements.txt` | — | Gepinnt: Flask 3.0.3, Werkzeug 3.0.4, Pillow 10.4, pillow-heif 0.18, numpy 1.24, **Cython 3.0.10**, rawpy 0.21, requests 2.32, PyYAML 6.0, watchdog 6.0, ntplib, **gunicorn 23**, python-dotenv, **pytest 7.4.3 + responses 0.24.1**. |
 | `epf-eink-addon/run.sh` | bashio | `#!/usr/bin/with-contenv bashio`: liest alle `options` via `bashio::config`, **exportiert sie als Env**, **validiert `IMMICH_API_KEY`+`IMMICH_URL`** (sonst fatal), setzt `INGRESS_PATH`, **startet gunicorn 2×2 auf :5000**. |
 | `epf-eink-addon/run.test.sh` | bash | `pytest tests/ -v --junitxml=…` im Test-Image. |
-| `epf-eink-addon/templates/settings.html` (≈1209 Z.) | HTML/JS | Die Web-UI (Jinja + Inline-CSS/JS). |
-| `epf-eink-addon/tests/*` | Python | 6 Dateien (conftest + 5) → **206** Offline-Fälle (+ **8** Live-Fälle im opt-in-Tier § 5b von TESTSPEC), strukturiert nach ASPICE-IDs; laufen seit 2.4.3b zusätzlich als CI-Job. Stand v2.5.0, 2026-11-22. |
+| `epf-eink-addon/templates/settings.html` (≈2080 Z.) | HTML/JS | Die Web-UI (Jinja + Inline-CSS/JS). |
+| `epf-eink-addon/tests/*` | Python | 10 Dateien (conftest + 9) → **392** Offline-Fälle (+ **13** Live-Fälle/optional im opt-in-Tier § 5b von TESTSPEC), strukturiert nach ASPICE-IDs; laufen seit 2.4.3b zusätzlich als CI-Job. Stand v2.12.3, 2026-12-03. |
 
 ---
 

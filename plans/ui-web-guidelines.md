@@ -4,7 +4,9 @@
 > **Stand:** erstellt 2026-12-02 gegen Commit `7b2cc18` (v2.12.0). **Zeilennummern sind nur Hinweise** —
 > der stabile Anker ist jeweils das **Element-`id` / die JS-Funktion / die CSS-Klasse**. Wenn sich
 > `settings.html` ändert, per id/symbol neu lokalisieren, nicht nach Zeile.
-> **Status:** offen. Jeder Befund hat ein `[ ]` — abhaken, wenn umgesetzt + verifiziert.
+> **Status:** ✅ **erledigt** (2026-12-03). Alle 20 Befunde umgesetzt und verifiziert: P0+P1 in 2.12.1,
+> die drei Restlücken (3× Save-SVG-`aria-hidden`, inline-Fehlerbereich `#saveStatus`, dynamisches
+> `theme-color`-Meta) in 2.12.3. L0 jeweils grün (392 passed / 13 skipped).
 
 ---
 
@@ -198,4 +200,4 @@ Damit niemand nachfolgend etwas kaputt macht, das bereits korrekt ist:
 3. **P2** optional / bei Gelegenheit.
 4. P0+P1 können in **einem** UI-Commit zusammen; danach Skill neu fahren + L0.
 
-**Wartet auf:** L0-Testlauf + Version-Bump + CHANGELOG.
+**Erledigt:** L0-Testlauf, Version-Bumps (2.12.1, 2.12.3) + CHANGELOG sind durch.
