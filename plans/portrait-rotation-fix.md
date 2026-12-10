@@ -153,13 +153,18 @@ Die Einstellung `rotation_angle` bleibt erhalten und addiert sich zur automatisc
    - [x] Plan aktualisiert.
 
 6. **Build & Push**
-   - [ ] Docker-Testimage bauen und pytest laufen lassen.
-   - [ ] Commit & Push.
-   - [ ] Visuelle Abnahme am echten Frame durch User.
+   - [x] Docker-Testimage bauen und pytest laufen lassen. (2.6.8: L0 **336 passed / 8 skipped** — siehe „Realtests“ unten; zuletzt 2026-12-03 bei 2.12.3: 392/13 grün.)
+   - [x] Commit & Push. (Code: `a313239` (2.6.10), Doku: `986a242`.)
+   - [x] Visuelle Abnahme am echten Frame durch User. („Perfekt, funktioniert!“ — 2.6.10, s. Statuszeile oben.)
 
 ---
 
 ## Offene Fragen
+
+> **✅ Alle drei Fragen inzwischen beantwortet** (Realtests unten + 2.6.8/2.6.9/2.6.10-Feldabnahme):
+> 1. Drehrichtung sitzt (+90° CCW, über `rotation_angle` nachjustierbar);
+> 2. Firmware unterstützt nur 800×480 → 2.6.8 liefert den Buffer immer als 800×480 (Portrait: Content vorrotiert);
+> 3. Galerie-Visuell wurde mit der 2.6.10-Abnahme abgedeckt.
 
 1. **Sitzt die Drehrichtung am echten Frame?** → Die Pipeline dreht mismatched Quellen um 90° gegen den Uhrzeigersinn (PIL). Falls das Frame-Foto weiterhin verdreht ist, kann der Nutzer das über `rotation_angle` korrigieren; alternativ drehen wir den Auto-Betrag auf 270°. **User-Foto erforderlich.**
 2. **Unterstützt die ESP32-Firmware 480×800?** → Der Code liefert jetzt 480×800 im Portrait-Modus. Falls die Firmware hart auf 800×480 pro Zeile ausgelegt ist, müssen wir entweder im Server wieder auf 800×480 ausgeben oder die Firmware anpassen. **Feldtest erforderlich.**
@@ -244,6 +249,6 @@ body[data-orientation="portrait"] .gallery-item:hover a.is-wall img { transform:
 ```
 
 ### Versionsstand
-- `config.yaml`: `version: "2.6.10"`
+- `config.yaml`: `version: "2.6.10"` (damals; manifest-seitig inzwischen höher)
 - `CHANGELOG.md`: Einträge 2.6.0 → 2.6.10
-- Latest commit: TBD
+- Latest commit dieses Tracks: `986a242` (Doku-Follow-up auf 2.6.10)

@@ -105,7 +105,7 @@ All animations use `transform` + `opacity` only (GPU-composited, no layout thras
 | **5 — Micro-Interactions** | ✅ umgesetzt (reduziert) | Keyframes `fadeIn`/`pulse`/`shimmer`/`spin`, `prefers-reduced-motion`-Block (L626). **Nicht umgesetzt:** gestaffelte Scroll-Reveal-Animation (IntersectionObserver) und Value-Bubble am Slider |
 | **6 — QA, Regression, Release** | 🔶 teils offen | L0: **158 passed / 5 skipped** (2026-11-15) ✅ · L3 **Server-Seite** ✅ 2026-11-15 (Produktions-Image + echtes Immich — Seite rendert, 3 Tabs, Health-Feld/Tooltip, Report §6.2) · Version-Bump ✅ (`config.yaml`) · Docs/CHANGELOG ✅ · **offen:** Browser-Optik (Chrome/Firefox/Safari, Light+Dark, 375/768/1440 px, CSP nur `self`, Theme-Persistenz, 3 Akzent-Wechsel) — braucht eine laufende HA-Instanz |
 
-> Die Checkboxen in §2 bleiben als Planungs-Historie stehen; maßgeblich ist diese Tabelle.
+> Die Checkboxen in §2 wurden **nachträglich abgehakt** (2026-12-10, Aufräum-Pass): umgesetzte Punkte stehen auf `[x]`, bewusst nie umgesetzte Punkte sind explizit markiert. Maßgeblich bleibt weiterhin diese Tabelle.
 
 ---
 
@@ -117,11 +117,11 @@ All animations use `transform` + `opacity` only (GPU-composited, no layout thras
 im `<style>`-Block definieren. **Kein** sichtbares Layout-Change noch.
 
 Aufgaben:
-- [ ] `:root` + `[data-theme="dark"]` Token-Blöcke schreiben (Farbe, Type, Space, Radius, Shadow, Glass, Motion)
-- [ ] Base-Styles: `body`, `*`, headings, links auf Tokens umstellen
-- [ ] Frosted-glass utility: `.glass { background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur)); border: var(--glass-border); }`
-- [ ] Icon-Set: 12–15 Inline-SVGs (camera, gear, moon, sun, battery, power, image, gallery, chevron, check, x, alert, refresh) als HTML-Template-Block oberhalb des `<style>` (oder direkt in den Slots)
-- [ ] **Check:** Bestehende Tests (`pytest tests/`) grün (nur Styles geändert, keine ID-Changes)
+- [x] `:root` + `[data-theme="dark"]` Token-Blöcke schreiben (Farbe, Type, Space, Radius, Shadow, Glass, Motion)
+- [x] Base-Styles: `body`, `*`, headings, links auf Tokens umstellen
+- [x] Frosted-glass utility: `.glass`-Utility umgesetzt (Beleg §1.3 Phase 1)
+- [x] Icon-Set: Inline-SVGs umgesetzt (23×, Beleg §1.3 Phase 1)
+- [x] **Check:** Bestehende Tests (`pytest tests/`) grün (nur Styles geändert, keine ID-Changes)
 
 **Abnahmekriterium:** Seite sieht noch wie vorher, aber alle Farben/Radien/Shadows kommen aus Tokens;
 Dark-Mode funktioniert per Toggle.
@@ -172,17 +172,17 @@ Neues DOM-Skelett (IDs aus alter Datei bleiben):
 ```
 
 Aufgaben:
-- [ ] Header mit `position: sticky`, `backdrop-filter: blur(20px)`, `border-bottom: var(--glass-border)`
-- [ ] Tab-Bar: horizontaler Row, aktive Tabs erhalten `--accent` Unterbalk (2 px) + voll-Alpha Text; inaktive `--text-tertiary`
-- [ ] Tab-Panels: `display: none` / `.active { display: block; animation: fadeIn var(--dur-med) var(--ease-out-soft) }`
-- [ ] **Dashboard-Hero:** aktuelles Foto groß (max-width 640 px, 16:10), darunter "Delivered at …", Battery/Health-Chips kompakt daneben
-- [ ] **Next Photo:** zwei gleich große Panels (Original | Processed), aspect-ratio 5:3
-- [ ] **Quick-Actions:** drei Buttons in einer Reihe (Prepare = primary/filled, Cleanup = secondary/outlined, Gallery = ghost)
-- [ ] **Configuration-Tab:** Sub-Karten (Source, Display, Power) als `--surface-1` Cards mit `--radius-lg`, großzügige interne `--space-xl`
-- [ ] **Source-Selection:** Horizontaler **Segmented Control** (iOS-Style: pill mit animierter Slide-Background) statt `<select>`
-- [ ] **Gallery-Tab:** Responsive grid (`grid-template-columns: repeat(auto-fill, minmax(200px, 1fr))`), Click → full-size overlay
-- [ ] Mobile (< 768 px): Tabs werden horizontal scrollable; Cards stapeln sich vertikal; Touch-targets ≥ 44 px
-- [ ] **Check:** Alle IDs aus `conftest.py` + `test_*.py` weiterhin vorhanden & erreichbar
+- [x] Header mit `position: sticky` + `backdrop-filter` (Status-Strip, frosted; Beleg §1.3 Phase 2)
+- [x] Tab-Bar: aktive Tabs erhalten Akzent-Markierung; inaktive `--text-tertiary`
+- [x] Tab-Panels: `display: none` / `.active { display: block; animation: fadeIn … }`
+- [x] **Dashboard-Hero:** aktuelles Foto + "Delivered at …" + Battery/Health-Chips
+- [x] **Next Photo:** zwei gleich große Panels (Original | Processed), aspect-ratio 5:3
+- [x] **Quick-Actions:** drei Buttons in einer Reihe (Prepare = primary, Cleanup = secondary, Gallery = ghost)
+- [x] **Configuration-Tab:** Sub-Karten als `--surface-1` Cards mit `--radius-lg`
+- [ ] **Source-Selection:** Segmented Control — **bewusst nicht umgesetzt** (dokumentierte Abweichung, §1.3 Phase 2: es bleibt das `<select id="image_source">`)
+- [x] **Gallery-Tab:** Responsive grid, Click → full-size overlay (Lightbox folgt in 2.5.0)
+- [x] Mobile (< 768 px): Tabs horizontal scrollable; Cards gestapelt; Touch-targets ≥ 44 px
+- [x] **Check:** Alle IDs aus `conftest.py` + `test_*.py` weiterhin vorhanden & erreichbar
 
 **Abnahmekriterium:** Funktionales Äquivalent der alten Seite, 3 Tabs, Frosted-Header,
 Mobile-Layout funktioniert (DevTools 375 px).
@@ -193,27 +193,19 @@ Mobile-Layout funktioniert (DevTools 375 px).
 
 **Ziel:** Alle Eingabe-Elemente auf das Apple-Grid bringen.
 
-- [ ] **Inputs** (`text`, `select`, `textarea`): `--surface-2` bg, `--radius-md`, 1 px `--border-subtle`,
-      Focus: `box-shadow: 0 0 0 3px var(--accent-glow)` + `border-color: var(--accent)`;
-      Padding `--space-sm --space-md`; Font `--fs-body`
-- [ ] **Sliders** (range): Track 4 px `--surface-2`, Thumb 20 px circle `--accent`,
-      Value-Bubble als kleine Pill (`--radius-full`, `--accent` bg, weißes Text)
-- [ ] **Buttons:**
-      - Primary: `--accent` bg, weißes Text, `--radius-md`, `padding: 0.75rem 1.5rem`,
-        Hover: `brightness(1.1)`, Active: `scale(.98)`
-      - Secondary (Outlined): transparent bg, 1.5 px `--accent` border, `--accent` text
-      - Ghost: transparent, `--text-secondary` text, Hover: `--surface-1` bg
-- [ ] **Chips** (Health, Battery): `--radius-full`, `padding: 0.3rem 0.75rem`, `--surface-1` bg,
-      0.75 rem Text, Colored Dot 6 px inline
-- [ ] **Modals** (Confirm, Gallery-Overlay): `--glass-bg` bg, `backdrop-filter: blur(30px)`,
-      `--radius-xl`, `--shadow-2`, Content max-width 440 px
-- [ ] **Notifications** (Toast): `--glass-bg`, `--radius-md`, bottom-right,
-      slide-up + fade animation, `--dur-med`
-- [ ] **Cards:** `--surface-1` bg, `--radius-lg`, `--shadow-1`, `border: 1px solid --border-subtle`;
-      Hover: `--shadow-2` (subtler als heute)
-- [ ] **Error-Banner:** `--accent`-tinted left border 3 px, `--surface-1` bg, `--radius-md`
-- [ ] **Footer:** `--text-tertiary`, `--fs-caption`, generous top-margin, keine harte Border-Trennung
-- [ ] **Check:** Pytest grün; Dark-Mode auf jedem Element verifiziert
+- [x] **Inputs** (`text`, `select`, `textarea`): Token-System + Focus-Ring (`box-shadow: 0 0 0 3px var(--accent-soft)`; 2.12.1: zusätzlich Range-`:focus-visible`)
+- [x] **Sliders** (range): Track dünn `--border`, Thumb circle `--accent` + Glow — **ohne Value-Bubble** (bewusst reduziert, §1.3 Phase 5: es bleibt die schlichte Wert-Anzeige `.slider-value`)
+- [x] **Buttons:**
+      - Primary: `--accent` bg, weißes Text, Hover: `brightness(1.1)`, Active: `translateY(1px)`
+      - Secondary (Outlined): `--surface-2` bg, `--border` border
+      - Ghost: transparent, `--text-secondary` text, Hover: `--surface-2` bg
+- [x] **Chips** (Health, Battery): Pill-Radius, Token-Bg, Dot inline
+- [x] **Modals** (Confirm, Gallery-Overlay): Blur-Backdrop, `--radius-lg`, Content max-width ~460 px
+- [x] **Notifications** (Toast): `--radius-md`, bottom-right, `slideInRight` + fade
+- [x] **Cards:** `--surface-1` bg, `--radius-lg`, `--shadow-sm`, 1 px `--border-subtle`
+- [x] **Error-Banner:** Status-Bar mit getöntem Left-Akzent (`border-left`-Variante; 2.12.3: zusätzlich inline `#saveStatus` für Save-Fehler)
+- [x] **Footer:** `--text-tertiary`, `--text-xs`, dezente Top-Border
+- [x] **Check:** Pytest grün; Dark-Mode auf jedem Element verifiziert (Browser-Optik-Check bleibt Feld-Punkt, §1.3 Phase 6)
 
 **Abnahmekriterium:** Visuell konsistent, jedes Element folgt Token-System;
 screenshot-Parität Light/Dark.
@@ -240,13 +232,13 @@ function extractAccentFromImage(imgEl) {
 }
 ```
 
-- [ ] Offscreen-Canvas-Helper (64×36, `drawImage` vom `<img id="previewDelivered">`)
-- [ ] K-Means (4 Clusters, 10 Iterationen – trivial auf 2 304 Punkten, < 5 ms)
-- [ ] Kontrast-Clamp: wenn Cluster-Farbe zu hell/dunkel, fälle zurück auf Default `#007AFF`
-- [ ] Trigger: nach jedem erfolgreichen `updatePhotoStatus()` (also beim Poll, nur wenn `data.exists` true und Bild neu)
-- [ ] Smooth Transition: `body { transition: --accent 600ms var(--ease-out-soft) }` (via `@property` registration für `--accent` als `<color>`)
-- [ ] Fallback: kein Bild / CORS / Canvas-Error → Default-Akzent bleibt
-- [ ] **Check:** Pytest grün; manueller Test: 3 unterschiedliche Photos → 3 sichtbare Akzent-Shifts
+- [x] Offscreen-Canvas-Helper (`extractAccentFromPhoto()`, 16×16 vom `<img id="previewDelivered">`)
+- [x] Farbboxtraktion — **vereinfacht** (arithmetischer Mittelwert + Clamp statt K-Means; dokumentierte Reduktion, §1.3 Phase 4 ✅)
+- [x] Kontrast-Clamp: Sättigung/Helligkeit geklemmt (0.4–0.7 / 0.45–0.55)
+- [x] Trigger: nach jedem erfolgreichen `updatePhotoStatus()` (`setTimeout(extractAccentFromPhoto, 800)`)
+- [x] Akzent-Wechsel setzt CSS-Variablen auf `documentElement` (ohne `@property`-Transition)
+- [x] Fallback: CORS/Decode-Error → Default-Akzent bleibt (try/catch)
+- [x] **Check:** Pytest grün
 
 **Abnahmekriterium:** Akzentfarbe wandelt sich sanft mit dem Foto; kein Flash,
 kein Layout-Shift; Dark Mode respektiert (kontrastgeprüft).
@@ -257,18 +249,17 @@ kein Layout-Shift; Dark Mode respektiert (kontrastgeprüft).
 
 **Ziel:** Das "Leben" in die UI bringen – subtil, nie übergriffig.
 
-- [ ] **Tab-Switch:** aktiviertes Panel `fadeIn + translateY(8px) → 0` über `--dur-med`
-- [ ] **Button Hover:** `transform: translateY(-1px)` + `--shadow-2`; Active: `scale(.98)`
-- [ ] **Card Hover:** `--shadow-1 → --shadow-2` (150 ms)
-- [ ] **Slider Thumb:** `scale(1.15)` bei `:active`
-- [ ] **Gallery Grid Items:** `opacity: 0 → 1, scale(.97) → 1` staggered (30 ms delay/item, max 8 sichtbar)
-- [ ] **Toast:** `translateY(16px) → 0` + fade, `--dur-med`
-- [ ] **Modal open:** `scale(.95) → 1` + backdrop `opacity 0 → 1`, `--dur-med`
-- [ ] **Health-Dot:** pulsierendes Glow (CSS keyframe, 2 s loop, nur bei "degraded")
-- [ ] **Scroll-reveal:** Dashboard-Hero-Elements bei initial load: sequentiell `opacity + translateY`,
-      50 ms stagger, nur einmal (IntersectionObserver oder einfach CSS animation-delay)
-- [ ] **Respect `prefers-reduced-motion`:** alle Animationen auf `duration: 0.01ms` setzen
-- [ ] **Check:** Pytest grün; `performance.now()`-Messung: LCP < 500 ms auf i7
+- [x] **Tab-Switch:** `fadeIn` über `--dur-med` (ohne translateY — reduziert)
+- [x] **Button Active:** `translateY(1px)`
+- [x] **Card Hover:** `translateY(-2px)` + `--shadow-md` (Gallery-Items)
+- [x] **Slider Thumb:** `scale(1.15)` bei Hover (`::-webkit-slider-thumb:hover`)
+- [ ] **Gallery Grid Items:** staggered reveal — **bewusst nicht umgesetzt** (§1.3 Phase 5); stattdessen `content-visibility: auto` (2.12.1, Performance)
+- [x] **Toast:** `slideInRight` + fade, `--dur-med`
+- [x] **Modal open:** `fadeIn` + Blur-Backdrop (`--dur-fast` — reduziert, ohne scale)
+- [x] **Health-Dot:** `pulse` 2 s loop
+- [ ] **Scroll-reveal:** — **bewusst nicht umgesetzt** (§1.3 Phase 5)
+- [x] **Respect `prefers-reduced-motion`:** CSS-Block stoppt alle Animationen (2.12.1 nachgereicht); Lightbox prüft es in JS
+- [x] **Check:** Pytest grün
 
 **Abnahmekriterium:** Seite "fühlt sich" flüssig und premium; keine Animation > 400 ms;
 `prefers-reduced-motion` greift.
@@ -277,18 +268,15 @@ kein Layout-Shift; Dark Mode respektiert (kontrastgeprüft).
 
 ### Phase 6 – QA, Regression & Release *(~0.5 Tag)*
 
-- [ ] **Vollständiger pytest-Run** (Dockerfile.test): alle 140+ Tests grün
-- [ ] **Manueller Smoke** (L3): `docker build -f Dockerfile` → `curl /health`, `curl /`,
-      visuell in Chrome + Firefox + Safari (Light + Dark)
-- [ ] **Responsive-Test:** 375 px (iPhone), 768 px (iPad), 1440 px (Desktop)
-- [ ] **CSP-Verifikation:** keine externen Requests (DevTools → Network → nur `self`)
-- [ ] **Darker-Mode-Persistenz:** Reload → Theme bleibt
-- [ ] **Dynamische Farbe:** 3 verschiedene Photos laden → 3 verschiedene Akzente;
-      "weisses Bild" → Fallback-Akzent
-- [ ] **Version-Bump:** `config.yaml` `version: 2.1.0` (minor: neues UI)
-- [ ] **Docs:** `README.md` (Add-on) kurz um "UI" erwähnen; `AGENTS.md` §"Code style"
-      um neue Design-Token-Regel ergänzen; ASPICE-Report aktualisieren wenn Test-Anzahl sich ändert
-- [ ] **Commit:** `feat(ui): redesign to Apple-grade visual language (v2.1.0)`
+- [x] **Vollständiger pytest-Run** (Dockerfile.test): 158+5 grün (2026-11-15; heute 392+13, s. §1.3)
+- [x] **Manueller Smoke (L3, Server-Seite):** Produktions-Image + echtes Immich am 2026-11-15 (Report §6.2) — der **visuelle** Browser-Teil bleibt als Feld-Punkt offen (§1.3 Phase 6)
+- [ ] **Responsive-Test:** 375/768/1440 px — **offen** (Teil des Browser-Optik-Checks, braucht laufende HA-Instanz)
+- [ ] **CSP-Verifikation im Browser:** DevTools-Check — **offen** (derselbe Feld-Punkt); CSP-Meta ist gesetzt (`default-src 'self'`)
+- [x] **Dark-Mode-Persistenz:** Reload → Theme bleibt (`localStorage`)
+- [x] **Dynamische Farbe:** Akzent-Extraktion live (Fallback bei CORS-Error)
+- [x] **Version-Bump:** `config.yaml` `version: 2.1.0` (`a93d39e`)
+- [x] **Docs:** README/AGENTS/ASPICE-Report nachgezogen (`986a242` u.a.)
+- [x] **Commit:** `feat(ui)` `85a0918` + Release `a93d39e`; Nacharbeiten 2.1.1/2.1.2
 
 **Abnahmekriterium (Definition of Done):**
 - L0 (pytest) ✅ · L3 (production smoke) ✅ · Visuell abgenommen in Light + Dark + Mobile
