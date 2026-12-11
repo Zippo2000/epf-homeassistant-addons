@@ -28,7 +28,7 @@ The system has **four actors**, one of which (the add-on server) is the brain an
                                                                  │  LAN HTTP (trusted)
                                                                  ▼
                                               ┌─────────────────────────────────────┐
-                                              │  ESP32 FRAME (sibling repo)         │
+                                              │  ESP32 FRAME (firmware/ in repo)   │
                                               │  WROOM + Waveshare 7.3" Spectra-6   │
                                               │  800×480, 6-colour + battery + btn  │
                                               │  wakes (RTC/button) → hibernate      │
@@ -116,8 +116,9 @@ Both ComfyUI paths obey a shared **rate limit** (`comfyui.max_generations_per_da
 
 ## Interface C — ESP32 ⇄ Add-on  (device ↔ Flask, over the trusted LAN)
 
-The device keeps a base URL in its NVS (from the captive portal, in the sibling repo) and speaks
-plain HTTP/S. Two endpoints matter (both also used by the browser).
+The device keeps a base URL in its NVS (from the captive portal; firmware: [`firmware/`](firmware/)
+in this repo, migrated from `Zippo2000/EPF/Arduino` in 2.13.0) and speaks plain HTTP/S. Two
+endpoints matter (both also used by the browser).
 
 ### `GET {base}/download`  — one ready-to-show frame
 * **Request header from the device:** `batteryCap: <millivolts>` — folded into the battery report.
@@ -204,10 +205,14 @@ uppercase-hex tokens** separated by commas, with a **newline every 16 tokens** a
 parses each token with `strtol(…,16)` and feeds the panel **one byte at a time** — a direct match.
 Size ≈ **576 KB** of text per refresh.
 
-> **Keep-in-sync invariant:** the 800×480 geometry, the **4-bit index width**, the packing/byte
-> order, and the *slot assignment of the six colours* must agree between this server and the
-> firmware's parser. Change colour depth/packing on either side and redeploy both together. (The
-> 6-vs-"7-colour" wording drift is a **doc bug**, not a code difference — see ANALYSE.)
+> **Keep-in-sync invariant (pinned by FR-042 tests):** the 800×480 geometry, the **4-bit index
+> width**, the packing/byte order, and the *slot assignment of the six colours* must agree between
+> this server and the firmware's parser. Since 2.13.0 both sides are pinned by independent test
+> suites — server: `epf-eink-addon/tests/test_frame_contract.py`; device: `firmware/test/` (run via
+> `firmware/run-tests.sh`, host-compiled from the same `firmware/src/frame_parser.h` the sketch
+> uses). Change colour depth/packing on either side and redeploy both together — the suites turn
+> red by design. (The 6-vs-"7-colour" wording drift is a **doc bug**, not a code difference — see
+> ANALYSE.)
 
 ---
 

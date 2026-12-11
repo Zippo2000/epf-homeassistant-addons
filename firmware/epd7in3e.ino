@@ -13,6 +13,7 @@
 #include <Preferences.h>
 #include <WifiCaptive.h>
 #include <filesystem.h>
+#include "src/frame_parser.h"
 
 /* Pin Layout Description
 DRIVER BOARD  <>  FireBeetle ESP32-E
@@ -235,13 +236,10 @@ private:
     return str.substring(0, strlen(prefix)).equalsIgnoreCase(prefix);
   }
 
-  // Checks if character is a valid delimiter in image data
-  bool isDelimiter(char c)
-  {
-    return c == ',' || c == '\n' || c == '\r' || c == '\0';
-  }
-
-  // Process image data stream and update display
+  // Process image data stream and update display.
+  // The tokenization itself lives in src/frame_parser.h — the same header
+  // the host-side contract tests compile against (firmware/test/), so the
+  // wire contract is verified without hardware.
   bool processImageData(HTTPClient *http)
   {
     WiFiClient *stream = http->getStreamPtr();
@@ -265,8 +263,7 @@ private:
       return false;
     }
 
-    String hexBuffer;
-    int totalBytesProcessed = 0;
+    HexFrameParser parser;
 
     while (contentLength > 0 && http->connected())
     {
@@ -275,25 +272,10 @@ private:
 
       if (bytesRead > 0)
       {
-        for (int i = 0; i < bytesRead; i++)
-        {
-          char c = (char)buffer[i];
-          if (isDelimiter(c))
-          {
-            if (!hexBuffer.isEmpty())
-            {
-              uint8_t byteValue = (uint8_t)strtol(hexBuffer.c_str(), nullptr, 16);
-              epd.SendData(byteValue);
-              hexBuffer.clear();
-            }
-          }
-          else
-          {
-            hexBuffer += c;
-          }
-        }
+        parser.feed(buffer, bytesRead, [&](uint8_t byteValue) {
+          epd.SendData(byteValue);
+        });
 
-        totalBytesProcessed += bytesRead;
         contentLength -= bytesRead;
       }
       else
@@ -308,11 +290,9 @@ private:
       }
     }
 
-    if (!hexBuffer.isEmpty())
-    {
-      uint8_t byteValue = (uint8_t)strtol(hexBuffer.c_str(), nullptr, 16);
+    parser.flush([&](uint8_t byteValue) {
       epd.SendData(byteValue);
-    }
+    });
 
     free(buffer);
     Serial.println("Showing image");

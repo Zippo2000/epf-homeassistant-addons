@@ -34,6 +34,13 @@
 *.yml       text eol=lf
 *.ini       text eol=lf
 
+# Firmware (ESP32) + its host-side tests — C++/Make sources are compiled by
+# g++ (locally or in Docker gcc:13); a CRLF Makefile breaks `make` outright.
+*.ino       text eol=lf
+*.cpp       text eol=lf
+*.h         text eol=lf
+Makefile    text eol=lf
+
 # Never run text transforms on binaries (incl. the compiled Cython module).
 *.so        binary
 *.pyc       binary

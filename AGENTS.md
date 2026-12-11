@@ -8,8 +8,9 @@ instruction in chat, the chat wins; the nearest `AGENTS.md` in the tree wins ove
 > standalone [`Zippo2000/EPF`](https://github.com/Zippo2000/EPF) server. Same core idea (Flask
 > server that turns a source image into a 6-colour e-paper frame and drives an ESP32), but
 > repackaged to run **inside Home Assistant** and extended with **multi-source image support**
-> (Immich · ComfyUI-via-HA · ComfyUI-direct). If you know `Zippo2000/EPF`, the deltas are in
-> §"How this differs from standalone EPF".
+> (Immich · ComfyUI-via-HA · ComfyUI-direct). `Zippo2000/EPF` is now a **legacy archive** — since
+> 2.13.0 the frame firmware lives here in [`firmware/`](firmware/) (migrated with its history).
+> If you know `Zippo2000/EPF`, the deltas are in §"How this differs from standalone EPF".
 
 ---
 
@@ -24,9 +25,11 @@ A **Home Assistant add-on store repository** containing a single add-on, **`epf-
   answers a "how long should I sleep?" call, exposes a **health check**, **battery**, **generation
   status**, a **preview gallery**, and a web **settings** page that can be embedded in HA via
   **ingress**.
-- **The frame** — the same **ESP32 + Waveshare 7.3″ Spectra-6** hardware from the standalone EPF
-  project. Its firmware lives in that *other* repo (`Zippo2000/EPF/Arduino`), **not here**. This
-  repo contains **no firmware**. The ESP32 merely needs to be pointed at the add-on's URL.
+- **The frame** — the **ESP32 + Waveshare 7.3″ Spectra-6** hardware. Its firmware lives **here**,
+  in [`firmware/`](firmware/) (migrated 2026-12-11 from the sibling repo `Zippo2000/EPF/Arduino`,
+  original history preserved; `EPF` is now a legacy archive). The hex-token parser is the single
+  Arduino-free header [`firmware/src/frame_parser.h`](firmware/src/frame_parser.h), shared with the
+  host-side contract tests (FR-042). The ESP32 merely needs to be pointed at the add-on's URL.
 
 The exact wire contracts are documented in [`ARCHITECTURE.md`](ARCHITECTURE.md); the full
 technical analysis (incl. weaknesses) in [`ANALYSE.md`](ANALYSE.md); the test model in
@@ -101,6 +104,15 @@ epf-eink-addon/               # THE ADD-ON (everything you will normally edit li
     test_gallery_history.py   # FR-032 gallery history: shot ids, pairing, grouped reader, **per-shot** pruning (2.4.3), option round trip
     test_live.py              # L1 live tier (opt-in: EPF_LIVE_TESTS=1 + git-ignored .env) — real Immich + real ComfyUI; auto-skips otherwise
   README.md                   # the ADD-ON's user-facing README (shown in HA); keep in sync with config.yaml options
+
+firmware/                     # THE FRAME FIRMWARE (ESP32, migrated from Zippo2000/EPF/Arduino, 2.13.0)
+  epd7in3e.ino                # main sketch: wake/sleep cycle, HTTP fetch (/download, /sleep), captive portal
+  epd7in3e.cpp/.h, epdif.*    # Waveshare E630S panel driver + SPI helpers
+  WifiCaptive.*, filesystem.* # SoftAP provisioning (NVS) + SPIFFS helpers
+  src/frame_parser.h          # THE wire-contract parser — single copy, compiled by the sketch AND the host tests (FR-042)
+  test/                       # host-side contract tests (plain g++: Makefile, test_frame_parser.cpp, contract_check.cpp)
+  run-tests.sh                # build+run the firmware contract tests (local g++ or Docker gcc:13)
+  README.md                   # hardware, flashing, the full wire contract, how to run the tests
 ```
 
 ---
@@ -147,7 +159,7 @@ The build **compiles `cpy.so`** in-container; there is nothing to prebuild on th
 # then Configure: pick image_source, fill the matching *_url / *api_key / prompt, Start.
 ```
 The UI is exposed **through HA ingress** (`panel_icon: mdi:image-frame`) and also on the raw
-`5000/tcp` port. The ESP32 (from the sibling repo) is pointed at the add-on's base URL.
+`5000/tcp` port. The ESP32 (running [`firmware/`](firmware/)) is pointed at the add-on's base URL.
 
 **Run the offline test suite**
 ```bash
@@ -409,8 +421,9 @@ before quoting them.**
   mount and settings/history/reset.
 - **`/download` returns `frame.txt`** (renamed from the base project's `.c`) as `text/plain`,
   2 hex-digit tokens (two 4-bit colour indices per byte), newline every 16, **no closing `};`**
-  (the base EPF had one; removing it avoids the firmware's extra `0x00`). The firmware in the
-  sibling repo parses token-by-token until EOF, so both forms work.
+  (the base EPF had one; removing it avoids the firmware's extra `0x00`). The firmware here in
+  [`firmware/`](firmware/) parses token-by-token until EOF, so both forms work. The format is pinned
+  from both sides by FR-042 tests (`firmware/test/` + `tests/test_frame_contract.py`).
 
 - **Footer version & build date are derived, never hand-edited (2.0.3).** `app.py` resolves
   `BUILD_VERSION` from (in priority order) the `ADDON_VERSION` build arg → the `config.yaml`
@@ -462,5 +475,6 @@ before quoting them.**
 - Formal ASPICE deliverables: [`docs/`](docs/) — `requirements_specification_aspice.md` (EPF-REQ-001),
   `architecture_document.md` (EPF-ARC-001), `test_specification_aspice.md` (EPF-TST-001),
   `test_report_aspice.md` (EPF-RPT-001).
-- Sibling firmware + full original: [`Zippo2000/EPF`](https://github.com/Zippo2000/EPF)
-  (`Arduino/epd7in3e.ino` is the frame that talks to this server).
+- Firmware: [`firmware/`](firmware/) in this repo (canonical since 2.13.0). The pre-migration
+  sibling [`Zippo2000/EPF`](https://github.com/Zippo2000/EPF) is a **legacy archive** — its
+  `Arduino/` tree still exists there but is no longer developed.

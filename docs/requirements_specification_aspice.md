@@ -75,6 +75,14 @@
 > measurement — a framed / matted / rotated / perspective card located by its corners, auto or
 > manual, fixing the old blind-resize 400) are all **Implemented / Executed-Passed**. The catalogue
 > now has **41 FR / 11 NFR / 6 IFR / 5 SEC / 4 PER**.
+>
+> **Revision 2.13.0 (2026-12-11):** adds **FR-042 (Frame Firmware Co-location & Wire-Contract Pinning)** —
+> the ESP32 frame firmware migrated from the sibling repo `Zippo2000/EPF/Arduino` into `firmware/`
+> of this repository (original commit history preserved), its hex-token parser was extracted into the
+> Arduino-free header `firmware/src/frame_parser.h` (the single copy shared with the host tests), and
+> the server↔device wire contract is now pinned from **both** sides by independent test suites
+> (`firmware/test/`, `tests/test_frame_contract.py`). The catalogue now has **42 FRs**; the matching
+> test case is **TC-FR-042** in EPF-TST-001.
 
 ---
 
@@ -648,6 +656,22 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 
 ---
 
+#### FR-042: Frame Firmware Co-location & Wire-Contract Pinning
+
+| Attribute | Value |
+|-----------|-------|
+| **ID** | FR-042 |
+| **Title** | The ESP32 frame firmware lives in this repository, and the server↔device wire contract is pinned from both sides by independent tests |
+| **Priority** | Medium |
+| **Status** | Implemented (2.13.0) |
+| **Description** | The repository SHALL contain the frame firmware under `firmware/` (migrated 2026-12-11 from `Zippo2000/EPF/Arduino`, which becomes a legacy archive; the original six commits are preserved via a history-filtered merge). The tokenization state machine of the `/download` hex stream SHALL exist in exactly one Arduino-free copy — `firmware/src/frame_parser.h` — which the sketch (`epd7in3e.ino :: processImageData`) and the host-side tests both compile, so the parser verified on the host **is** the parser running on the device. The wire contract SHALL be pinned independently from both sides: (a) **device side** — `firmware/test/test_frame_parser.cpp` (plain g++, no Arduino toolchain) pins delimiter semantics, chunk-boundary independence, end-of-stream flush, the legacy `};`-hazard (non-hex tail characters parse as a spurious `0x00` — the reason the server must never emit `};`), and a full 800×480 → 192 000-byte round trip against an independent reference packing; (b) **server side** — `epf-eink-addon/tests/test_frame_contract.py` pins `convert_to_hex_format()` against an independent NumPy reference (nearest-palette index, panel-LUT remap `>3 → +1`, high nibble = even column) and the exact serialization (uppercase hex, `XX,` tokens, `,\n` every 16 tokens, no trailing delimiter, no `};`). An optional cross-language check SHALL feed the real server output through the compiled `firmware/test/contract_check.cpp` binary and compare byte-for-byte (activated via the `EPF_CONTRACT_CHECK` environment variable). Any change to colour depth, packing, geometry or delimiters SHALL therefore land in firmware **and** add-on within one change, with both suites green. |
+| **Input** | The migrated firmware tree; the add-on's `/download` serialization (`app.py :: convert_to_hex_format`) |
+| **Output** | `firmware/` (canonical firmware home + `README.md` with the contract), host-testable parser header, two pinned test suites |
+| **Verification** | Test (`firmware/run-tests.sh` green; `tests/test_frame_contract.py` green incl. the cross-language round trip when a compiled `contract_check` is provided) |
+| **Traceability** | `firmware/` (sketch, `src/frame_parser.h`, `test/`, `run-tests.sh`, `README.md`), `epf-eink-addon/app.py` (`convert_to_hex_format`), `epf-eink-addon/tests/test_frame_contract.py` (`TestFR042FrameContract`), `ARCHITECTURE.md` |
+
+---
+
 ### 3.2 Non-Functional Requirements (NFR)
 
 #### NFR-001: Multi-Architecture Support
@@ -1005,6 +1029,7 @@ The EPF Add-on operates as a Home Assistant supervised Docker container. It comm
 | FR-039 | app.py, calibration.py, cpy.pyx, templates/settings.html, tests/test_calibration.py | Test | Implemented (2.10.0) |
 | FR-040 | calibration.py, app.py, templates/settings.html, tests/test_calibration.py | Test | Implemented (2.11.0; 2.11.1 sRGB inverse; 2.11.2 brightness-extreme key + non-blocking glare + corner-modal image; 2.11.3 corner markers drawn + apply-to-all + glare-as-note) |
 | FR-041 | run.sh, app.py, config.yaml, tests/test_options_channel.py, README.md | Test | Implemented (2.12.0) |
+| FR-042 | firmware/, epf-eink-addon/app.py, epf-eink-addon/tests/test_frame_contract.py | Test | Implemented (2.13.0) |
 | IFR-006 | calibration.py, app.py | Test | Implemented (2.11.0) |
 | NFR-011 | calibration.py | Analysis | Implemented (2.10.0) |
 | SEC-005 | calibration.py, app.py | Test | Implemented (2.9.0) |

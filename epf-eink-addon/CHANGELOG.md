@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.13.0] - 2026-12-11
+### Added — firmware co-location + pinned wire contract (FR-042)
+- **The ESP32 frame firmware now lives in this repo** under `firmware/`, migrated from the sibling `Zippo2000/EPF/Arduino` via a history-filtered merge (all six original commits preserved — `git log -- firmware/`). `Zippo2000/EPF` becomes a legacy archive; this directory is the canonical firmware home. No add-on runtime behaviour changed — the add-on serves the identical wire format.
+- **Single source of truth for the parser:** the hex-token state machine was extracted from `epd7in3e.ino` into the Arduino-free header `firmware/src/frame_parser.h`. The sketch and the host-side tests compile **the same code**, so what is verified on the host is what runs on the device.
+- **Device-side contract tests** (`firmware/test/`, plain g++, run via `firmware/run-tests.sh` with a local compiler or Docker `gcc:13`): delimiter semantics, chunk-boundary independence, EOF flush, the legacy `};`-hazard (non-hex tail → spurious `0x00` — why the server must never emit `};`), and a full 800×480 → 192 000-byte round trip. 29 checks, green.
+- **Server-side contract tests** (`epf-eink-addon/tests/test_frame_contract.py`, TC-FR-042): `convert_to_hex_format()` pinned against an independent NumPy reference (nearest-palette index, `>3 → +1` panel-LUT remap, high nibble = even column) and the exact serialization (uppercase hex, `,\n` every 16 tokens, no trailing delimiter, no `};`), incl. the `/download` route end to end.
+- **Cross-language "digital twin":** `firmware/test/contract_check.cpp` (CLI: hex stream → raw panel bytes) is fed the **real server output** in the pytest suite when `EPF_CONTRACT_CHECK` points at a compiled binary — byte-exact round trip across both languages. Verified 8/8 with a Docker-built static binary.
+- Docs rolled forward: `AGENTS.md` (layout, frame section), `ARCHITECTURE.md` (firmware location + FR-042 invariant), `firmware/README.md` (new: hardware, flashing, full wire-contract reference), EPF-REQ-001 revision 2.13.0 (**42 FRs**).
+
 ## [2.12.3] - 2026-12-03
 ### Fixed / Improved — UI audit gap closure (web-design-guidelines)
 - Added `aria-hidden="true"` to the 3 remaining Save-button SVGs (Display, Schedule, Gallery tabs) that were missing it.
