@@ -115,7 +115,11 @@ firmware/                     # THE FRAME FIRMWARE (ESP32, migrated from Zippo20
   sim/                        # sketch-level "digital twin": real .ino + driver compiled against sim/arduino/ mocks,
                               # run against a local HTTP server (sim_main.cpp + Makefile) — 4 scenarios, 20 checks
   run-sim.sh                  # build+run the simulation (local g++ or Docker gcc:13)
-  README.md                   # hardware, flashing, the full wire contract, how to run the tests + the simulation
+  README.md                   # hardware, flashing, the full wire contract, how to run the tests + the simulation + the E2E chain
+
+epf-eink-addon/run-e2e.sh     # FULLY VIRTUALIZED E2E (2.14.0): real Immich -> add-on container ->
+                              # recording proxy (e2e-proxy.py) -> sketch sim (scenario 5, EPF_SIM_SERVER_URL)
+                              # -> e2e-check.py decodes the recorded frame independently + byte-compares the panel dump
 ```
 
 ---

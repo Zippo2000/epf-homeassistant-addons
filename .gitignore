@@ -199,3 +199,12 @@ firmware/test/contract_check
 firmware/sim/sim
 *.o
 *.exe
+
+# E2E harness: generated docker --env-file (contains the live Immich key)
+# E2E harness: generated docker --env-file (contains the live Immich key),
+# the ad-hoc Immich probe, and the run's transient artifacts
+e2e-probe.sh
+.e2e-env
+.e2e-frame.bin
+.e2e-panel.bin
+.e2e-warmup.bin

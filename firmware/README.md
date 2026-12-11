@@ -124,3 +124,33 @@ Run with `sh firmware/run-sim.sh`. Note what is still **not** emulated (and
 is not emulatable with any existing tool — Espressif's QEMU fork models no
 WiFi and no panel; see plans/): the radio, the CPU itself, and the panel's
 waveform timing. Those remain the manual L4 tier with the physical frame.
+
+### Fully virtualized E2E: real Immich → add-on server → virtual ESP32
+
+`epf-eink-addon/run-e2e.sh` chains the simulation against the **real**
+add-on server with **real Immich credentials** (from the git-ignored
+`.env`), entirely on one machine with Docker:
+
+```
+real Immich  ←HTTP-  [add-on container :5000]   (e2e-up.sh, test image + python3 app.py)
+                          ^
+[recording proxy :5001] --|   (e2e-proxy.py: forwards AND records the /download frame)
+                          ^
+firmware sim (real sketch, scenario 5)  EPF_SIM_SERVER_URL=http://host.docker.internal:5001
+```
+
+Because `image_order: random` picks a **different photo per `/download`**, a
+pre-fetched "expected" frame could never match — instead the proxy records
+the frame the server *actually sent*, the simulation dumps its panel bytes
+(`EPF_SIM_DUMP`), and `e2e-check.py` decodes the recorded stream with an
+**independent Python implementation** of the wire contract and compares
+byte-exactly (192 000 bytes). Scenario 5 also checks `/sleep` 200, the
+wake-up interval against the server's `sleep_duration` (±120 s slack — the
+value is wall-clock based), and the full 192 000-byte transfer.
+
+First real run (2026-12-11, add-on 2.13.1 server code, Immich album
+`eink`): **all green** — and it caught a real bug the local mock server
+hid: the sim's ArduinoJson mock mis-parsed `/sleep` payloads whose string
+values contain `:` (timestamp fields), so the sketch fell back to 24 h.
+Fixed quote-aware; L1 against a live Immich remains the release gate — this
+tier proves the *chain*, not Immich's API assumptions.

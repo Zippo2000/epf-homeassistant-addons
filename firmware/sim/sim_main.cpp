@@ -270,6 +270,24 @@ static int g_checks = 0, g_failures = 0;
         }                                                                           \
     } while (0)
 
+// ---- external-server helpers (E2E mode, EPF_SIM_SERVER_URL) --------------
+// Full GET of an http:// URL (plain HTTP, same restriction as the mock
+// HTTPClient). Returns the HTTP status, body in *out.
+static int http_fetch_all(const std::string &url, std::string &out)
+{
+    WiFiClient client;
+    HTTPClient http;
+    http.begin(client, String(url.c_str()));
+    int code = http.GET();
+    if (code == 200)
+    {
+        String body = http.getString();
+        out.assign(body.c_str());
+    }
+    http.end();
+    return code;
+}
+
 // Runs the sketch's setup() and reports how it ended.
 struct BootResult
 {
@@ -390,6 +408,64 @@ int main()
         for (uint8_t b : sim_panel.panel_ram_data)
             if (b != ((EPD_7IN3E_WHITE << 4) | EPD_7IN3E_WHITE)) { all_white = false; break; }
         CHECK(all_white, "Clear() did not fill the panel with white");
+    }
+
+    // ------------------------------------------------------------------
+    // Scenario 5 (opt-in): E2E against a REAL add-on server (which talks to a
+    // real Immich). Set EPF_SIM_SERVER_URL=http://host:port — e.g.
+    // http://host.docker.internal:5000 when the sim runs inside Docker.
+    const char *ext_url = getenv("EPF_SIM_SERVER_URL");
+    printf("scenario 5: E2E against real add-on server (%s)\n", ext_url ? ext_url : "not set");
+    if (ext_url && *ext_url)
+    {
+        // Expected wake-up interval from the server's /sleep payload. The
+        // value is wall-clock based (time until the next wake boundary), and
+        // the harness + the sketch fetch it seconds apart -> allow slack.
+        std::string sleep_body;
+        int sleep_code = http_fetch_all(std::string(ext_url) + "/sleep", sleep_body);
+        CHECK_EQ(sleep_code, 200, "E2E: GET /sleep status");
+        size_t p = sleep_body.find("sleep_duration");
+        long expected_ms = (p == std::string::npos) ? -1 : atol(sleep_body.c_str() + p + 16);
+        CHECK(expected_ms > 0, "E2E: /sleep payload has no sleep_duration");
+
+        scenario_reset(port, 200, 300000); // reuse the reset, then repoint
+        sim_nvs["SERVER_BASE_URL"] = ext_url;
+        BootResult r = run_setup();
+        CHECK(r.deep_slept, "E2E: sketch did not reach deep sleep");
+        if (expected_ms > 0 && r.deep_slept)
+        {
+            long long diff = (long long)r.sleep_us - (long long)((expected_ms / 1000) * 1000000L);
+            CHECK(diff > -120000000LL && diff < 120000000LL,
+                  "E2E: wake-up interval ~= server sleep_duration (+/-120s): got %lld us, server said %lld us",
+                  (long long)r.sleep_us, (long long)((expected_ms / 1000) * 1000000L));
+        }
+        CHECK_EQ(sim_panel.panel_ram_data.size(), PANEL_BYTES,
+                 "E2E: panel RAM bytes received from the REAL server frame");
+
+        // Byte-exact cross-check against the frame the server ACTUALLY sent:
+        // the recording proxy (e2e-proxy.py) captured it; e2e-check.py decodes
+        // it independently (Python, not the sketch's parser) and compares it
+        // to this dump. Necessary because IMAGE_ORDER=random means a
+        // pre-fetched copy would be a DIFFERENT photo.
+        const char *dump = getenv("EPF_SIM_DUMP");
+        if (dump && *dump)
+        {
+            FILE *f = fopen(dump, "wb");
+            if (f)
+            {
+                fwrite(sim_panel.panel_ram_data.data(), 1, sim_panel.panel_ram_data.size(), f);
+                fclose(f);
+                printf("  panel dumped to %s (%zu bytes)\n", dump, sim_panel.panel_ram_data.size());
+            }
+            else
+            {
+                CHECK(false, "E2E: cannot open dump path %s", dump);
+            }
+        }
+    }
+    else
+    {
+        printf("  (skipped — set EPF_SIM_SERVER_URL to run the E2E scenario)\n");
     }
 
     // ------------------------------------------------------------------

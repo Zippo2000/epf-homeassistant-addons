@@ -49,26 +49,59 @@ public:
     }
 };
 
-// Parses "key": <integer> pairs out of the payload (no nesting, no strings —
-// that is all the frame firmware's /sleep contract needs).
+// Mini JSON parser for FLAT objects with string or integer values — that
+// is all the frame firmware's /sleep contract needs. Quote-aware on
+// purpose: the real payload carries timestamp STRINGS containing ':'
+// ({"current_time":"2026-12-11 19:23:33",...}) and a naive
+// find(':')-scan mis-parses exactly that (seen in the 2.13.1 E2E run).
 template <int N>
 DeserializationError sim_parse_json(const std::string &payload, StaticJsonDocument<N> &doc)
 {
     size_t i = 0;
     bool any = false;
-    while (i < payload.size())
+    auto skip_ws = [&]() { while (i < payload.size() && (payload[i] == ' ' || payload[i] == '\t' || payload[i] == '\n' || payload[i] == '\r')) i++; };
+    skip_ws();
+    if (i >= payload.size() || payload[i] != '{') return DeserializationError(true);
+    i++;
+    for (;;)
     {
-        size_t q1 = payload.find('"', i);
-        if (q1 == std::string::npos) break;
-        size_t q2 = payload.find('"', q1 + 1);
-        if (q2 == std::string::npos) break;
-        std::string key = payload.substr(q1 + 1, q2 - q1 - 1);
-        size_t colon = payload.find(':', q2 + 1);
-        if (colon == std::string::npos) break;
-        long val = strtol(payload.c_str() + colon + 1, nullptr, 10);
-        doc.vals_[key] = val;
-        any = true;
-        i = colon + 1;
+        skip_ws();
+        if (i < payload.size() && payload[i] == '}') { i++; break; }
+        if (i >= payload.size() || payload[i] != '"') return DeserializationError(true);
+        size_t k1 = ++i;
+        while (i < payload.size() && payload[i] != '"') i++;
+        if (i >= payload.size()) return DeserializationError(true);
+        std::string key = payload.substr(k1, i - k1);
+        i++;
+        skip_ws();
+        if (i >= payload.size() || payload[i] != ':') return DeserializationError(true);
+        i++;
+        skip_ws();
+        if (i < payload.size() && payload[i] == '"')
+        {
+            // String value: skip it (the /sleep contract only reads integers).
+            i++;
+            while (i < payload.size() && payload[i] != '"')
+            {
+                if (payload[i] == '\\' && i + 1 < payload.size()) i++;
+                i++;
+            }
+            if (i >= payload.size()) return DeserializationError(true);
+            i++;
+        }
+        else
+        {
+            char *end = nullptr;
+            long val = strtol(payload.c_str() + i, &end, 10);
+            if (end == payload.c_str() + i) return DeserializationError(true);
+            doc.vals_[key] = val;
+            any = true;
+            i = (size_t)(end - payload.c_str());
+        }
+        skip_ws();
+        if (i < payload.size() && payload[i] == ',') { i++; continue; }
+        if (i < payload.size() && payload[i] == '}') { i++; break; }
+        return DeserializationError(true);
     }
     return DeserializationError(!any);
 }

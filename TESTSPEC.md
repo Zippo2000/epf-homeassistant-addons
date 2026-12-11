@@ -1,6 +1,6 @@
 # Testspezifikation & -Modell – EPF E-Ink Add-on
 
-**Projekt:** `epf-homeassistant-addons` / Add-on `epf-eink-addon` · **Stand:** v2.12.3 (2026-12-03)
+**Projekt:** `epf-homeassistant-addons` / Add-on `epf-eink-addon` · **Stand:** v2.14.0 (2026-12-11)
 **Sprache:** Deutsch (analytisch) · **Verwandt:** [`ANALYSE.md`](ANALYSE.md),
 [`docs/test_specification_aspice.md`](docs/test_specification_aspice.md) (EPF-TST-001, formale ASPICE-
 Spezifikation), [`docs/test_report_aspice.md`](docs/test_report_aspice.md) (EPF-RPT-001).
@@ -209,6 +209,27 @@ seit 2.4.0 `COMFYUI_WORKFLOW_JSON` — ein echter "Save (Export)"-Graph des Refe
 Download, Provider-Fetch, `/download` end-to-end) und 3 ComfyUI-Fälle: TC-L09 eingebauter Graph,
 TC-L10 Auswahl-Roundtrip, TC-L10b echter exportierter Graph mit echter Generierung. Einzelheiten im
 Report (§6.1, §6.4).
+
+---
+
+## 5c. Vollständig virtualisierter E2E-Lauf (2.14.0) — echtes Immich → Add-on → virtueller ESP32
+
+`sh epf-eink-addon/run-e2e.sh` verkettet die Firmware-Simulation gegen den **echten** Add-on-Server
+mit **echten Immich-Zugangsdaten** (git-ignorierte `.env`) — komplett offline auf einem Docker-only-
+Rechner: Add-on-Container (`e2e-up.sh`) → aufzeichnender Proxy (`e2e-proxy.py`) → Sketch-Simulation
+(Szenario 5 via `EPF_SIM_SERVER_URL`) → `e2e-check.py` dekodiert den **tatsächlich gesendeten** Frame
+unabhängig (Python) und vergleicht ihn byte-genau mit dem Panel-Dump der Simulation. Der Umweg über
+den Proxy ist nötig, weil `image_order: random` bei jedem `/download` ein **anderes** Foto wählt —
+eine vorab geholte "Soll-Kopie" würde nie matchen. Zusätzlich prüft Szenario 5 `/sleep` (200), das
+Aufwach-Intervall gegen das Server-`sleep_duration` (±120 s Toleranz, wall-clock-basiert) und die
+vollständige 192 000-Byte-Übertragung. Ohne `EPF_SIM_SERVER_URL` überspringt Szenario 5 sauber.
+
+**Erster echter Lauf 2026-12-11: grün** (Album `eink`, 587 998 Byte Frame, 192 000 Panel-Bytes
+byte-identisch, Negativkontroll geprüft: 1 gedrehtes Bit → `FAIL ... offset`). Der Lauf fand dabei
+einen echten Bug, den der lokale Mock-Server verbarg: der Sim-ArduinoJson-Mock parste `/sleep`-
+Payloads mit `:` in String-Werten (Zeitstempel Felder) falsch → Sketch fiel auf 24 h Sleep zurück
+(behoben, quote-aware Parser in `firmware/sim/arduino/ArduinoJson.h`). **L1 bleibt der Release-Gate** —
+dieses Tier beweist die *Kette*, nicht Immichs API-Annahmen.
 
 ---
 

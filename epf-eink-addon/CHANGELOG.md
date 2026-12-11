@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.14.0] - 2026-12-11
+### Added — fully virtualized E2E chain: real Immich → add-on server → virtual ESP32 (no add-on runtime change)
+- **`run-e2e.sh`** chains the firmware simulation against the **real** add-on server with **real Immich credentials** (git-ignored `.env`) on one Docker-only machine: add-on container (`e2e-up.sh`, test image + `python3 app.py` — the shipped image cannot self-start outside HA) → **recording proxy** (`e2e-proxy.py`, :5001, forwards and records the frame the server actually sent) → firmware sim scenario 5 (`EPF_SIM_SERVER_URL`) → **`e2e-check.py`** decodes the recorded stream with an independent Python implementation of the wire contract and byte-compares it against the sketch's panel dump (`EPF_SIM_DUMP`). Byte-exact cross-implementation proof of the whole chain is necessary because `image_order: random` picks a different photo per `/download`.
+- **First real run green** (2026-12-11, album `eink`): `/health` healthy, `/download` 200 (587 998 bytes), 192 000 panel bytes byte-identical, wake-up interval == server `sleep_duration` (±120 s slack, wall-clock based), negative control verified (one flipped byte → `FAIL ... offset`).
+- **Caught a real bug** the local mock server hid: the sim's ArduinoJson mock mis-parsed `/sleep` payloads whose **string values contain `:`** (timestamp fields) — the sketch fell back to 24 h sleep. `sim/arduino/ArduinoJson.h` is now a quote-aware flat-object parser (fails cleanly on malformed input).
+- E2E scenario skips cleanly without `EPF_SIM_SERVER_URL` (plain `run-sim.sh` stays at 20 checks / 0 failures); with it: 25 checks.
+- Harness files tracked: `e2e-up.sh` (credentials via generated `--env-file`, never command-line literals), `e2e-proxy.py`, `e2e-check.py`, `run-e2e.sh`; git-ignored: `.e2e-env`, `.e2e-frame.bin`, `.e2e-panel.bin`, `.e2e-warmup.bin`.
+- **L1 (live Immich via `run-live-tests.sh`) remains the release gate** — this tier proves the chain end to end, not Immich's API assumptions.
+
 ## [2.13.1] - 2026-12-11
 ### Added — sketch-level "digital twin" simulation (no add-on runtime change)
 - **`firmware/sim/` runs the entire sketch control flow on the host:** `sim_main.cpp` includes the **real `epd7in3e.ino`** and links the real panel driver (`epd7in3e.cpp`, `epdif.cpp`) against a mock Arduino layer (`sim/arduino/`: String/Serial, WiFi+HTTPClient over **real TCP sockets**, NVS, ArduinoJson, sleep/restart as C++ exceptions, and a virtual panel that captures the SPI stream incl. a simulated BUSY handshake).
