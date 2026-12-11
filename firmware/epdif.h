@@ -28,7 +28,7 @@
 #ifndef EPDIF_H
 #define EPDIF_H
 
-#include <arduino.h>
+#include <Arduino.h> // canonical casing (the ESP32 core also ships the legacy lowercase alias)
 
 // Pin definition
 #define BUSY_PIN 25

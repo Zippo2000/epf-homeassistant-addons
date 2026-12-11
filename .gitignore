@@ -193,8 +193,9 @@ yarn-error.log
 # Local Playwright screenshot workspace (not tracked)
 ui-shots/
 
-# Firmware host-test build artifacts (firmware/run-tests.sh, Makefile)
+# Firmware host-test build artifacts (firmware/run-tests.sh, run-sim.sh, Makefiles)
 firmware/test/test_frame_parser
 firmware/test/contract_check
+firmware/sim/sim
 *.o
 *.exe

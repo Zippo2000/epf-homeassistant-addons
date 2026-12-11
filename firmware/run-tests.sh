@@ -10,6 +10,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Git-Bash/MSYS rewrites leading-slash docker args (-v /src, -w /src) into
+# Windows paths; this makes the script self-contained on Windows hosts
+# (a no-op elsewhere).
+export MSYS_NO_PATHCONV=1
+
 MODE="${1:-unit}"
 
 build_and_run() {

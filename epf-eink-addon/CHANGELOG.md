@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.13.1] - 2026-12-11
+### Added — sketch-level "digital twin" simulation (no add-on runtime change)
+- **`firmware/sim/` runs the entire sketch control flow on the host:** `sim_main.cpp` includes the **real `epd7in3e.ino`** and links the real panel driver (`epd7in3e.cpp`, `epdif.cpp`) against a mock Arduino layer (`sim/arduino/`: String/Serial, WiFi+HTTPClient over **real TCP sockets**, NVS, ArduinoJson, sleep/restart as C++ exceptions, and a virtual panel that captures the SPI stream incl. a simulated BUSY handshake).
+- A local HTTP server serves the add-on wire format (`/download` 588 KB hex stream in irregular chunks, `/sleep` JSON) — the sketch streams, parses (same parser code as on the device) and "displays" for real.
+- **4 scenarios / 20 checks, all green** (Docker `gcc:13`): happy path (192 000 panel bytes byte-exact + `batteryCap` header + `sleep_duration` ms→s→µs wake-up interval), HTTP 500→retry-once, HTTP 202→wait-and-retry, low battery→white clear + 24 h sleep without touching the server. Negative control verified (a wrong expectation makes the harness fail).
+- Still **not** emulated (no tool can — Espressif's QEMU fork models no WiFi and no panel): radio, CPU, panel waveform timing → manual L4 tier.
+- Housekeeping: `firmware/epdif.h`/`.cpp` includes normalised to canonical `<Arduino.h>`/`<SPI.h>` casing (safe on the ESP32 core; **required** because a lowercase sibling would collide with the mock headers on Windows' case-insensitive filesystems); `run-tests.sh`/`run-sim.sh` export `MSYS_NO_PATHCONV=1` so the Docker fallback works self-contained from Git-Bash.
+- Docs rolled forward: `firmware/README.md` (simulation section), `AGENTS.md` layout.
+
 ## [2.13.0] - 2026-12-11
 ### Added — firmware co-location + pinned wire contract (FR-042)
 - **The ESP32 frame firmware now lives in this repo** under `firmware/`, migrated from the sibling `Zippo2000/EPF/Arduino` via a history-filtered merge (all six original commits preserved — `git log -- firmware/`). `Zippo2000/EPF` becomes a legacy archive; this directory is the canonical firmware home. No add-on runtime behaviour changed — the add-on serves the identical wire format.

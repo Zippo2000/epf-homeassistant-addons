@@ -26,7 +26,7 @@
  */
 
 #include "epdif.h"
-#include <spi.h>
+#include <SPI.h> // canonical casing (the ESP32 core also ships the legacy lowercase alias)
 
 EpdIf::EpdIf() {
 };

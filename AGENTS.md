@@ -112,7 +112,10 @@ firmware/                     # THE FRAME FIRMWARE (ESP32, migrated from Zippo20
   src/frame_parser.h          # THE wire-contract parser — single copy, compiled by the sketch AND the host tests (FR-042)
   test/                       # host-side contract tests (plain g++: Makefile, test_frame_parser.cpp, contract_check.cpp)
   run-tests.sh                # build+run the firmware contract tests (local g++ or Docker gcc:13)
-  README.md                   # hardware, flashing, the full wire contract, how to run the tests
+  sim/                        # sketch-level "digital twin": real .ino + driver compiled against sim/arduino/ mocks,
+                              # run against a local HTTP server (sim_main.cpp + Makefile) — 4 scenarios, 20 checks
+  run-sim.sh                  # build+run the simulation (local g++ or Docker gcc:13)
+  README.md                   # hardware, flashing, the full wire contract, how to run the tests + the simulation
 ```
 
 ---

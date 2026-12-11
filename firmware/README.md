@@ -25,6 +25,8 @@ repository).
 | `src/frame_parser.h` | **the wire-contract state machine** — the one copy of the hex-token parser, shared with the host tests below |
 | `test/` | host-side contract tests (plain g++, no Arduino toolchain) |
 | `run-tests.sh` | build + run the contract tests (local g++ or Docker `gcc:13`) |
+| `sim/` | **sketch-level simulation**: the real sketch compiled against a mock Arduino layer, run against a local HTTP server (see below) |
+| `run-sim.sh` | build + run the simulation (local g++ or Docker `gcc:13`) |
 
 ## The wire contract (read this before changing anything)
 
@@ -97,5 +99,28 @@ Standard Arduino toolchain (or PlatformIO), board *ESP32 dev module*:
   `EPF_CONTRACT_CHECK` is set (cross-language round trip, byte-exact).
 
 Run both with `sh firmware/run-tests.sh` (falls back to Docker `gcc:13` when
-no local compiler exists). What is *not* emulated here: the SPI panel driver,
-RTC wake and ADC — those need the physical frame (manual/L4 tier).
+no local compiler exists).
+
+### Sketch-level simulation (`sim/`)
+
+The contract tests above pin the *parser*; the simulation goes one level
+higher and runs the **whole sketch control flow** on the host:
+
+- `sim/sim_main.cpp` includes the **real `epd7in3e.ino`** and links the
+  **real `epd7in3e.cpp` / `epdif.cpp`** — compiled against the mock Arduino
+  layer in `sim/arduino/` (String, Serial, WiFi/HTTPClient over **real TCP
+  sockets**, Preferences/NVS, ArduinoJson, the sleep/restart API as C++
+  exceptions, and a virtual panel that captures the SPI byte stream including
+  a simulated BUSY handshake).
+- A local HTTP server (harness thread) serves the add-on's wire format:
+  `/download` streams the 588 KB hex frame in irregular chunks, `/sleep`
+  answers the JSON duration.
+- Four scenarios (20 checks): happy path (frame → parser → 192 000 panel
+  bytes verified byte-exact, `batteryCap` header, `sleep_duration` ms → s →
+  µs wake-up interval), HTTP 500 → one retry, HTTP 202 → wait & retry, and
+  low battery → white clear + 24 h sleep without touching the server.
+
+Run with `sh firmware/run-sim.sh`. Note what is still **not** emulated (and
+is not emulatable with any existing tool — Espressif's QEMU fork models no
+WiFi and no panel; see plans/): the radio, the CPU itself, and the panel's
+waveform timing. Those remain the manual L4 tier with the physical frame.
