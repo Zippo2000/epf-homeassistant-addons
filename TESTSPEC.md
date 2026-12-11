@@ -231,6 +231,16 @@ Payloads mit `:` in String-Werten (Zeitstempel Felder) falsch → Sketch fiel au
 (behoben, quote-aware Parser in `firmware/sim/arduino/ArduinoJson.h`). **L1 bleibt der Release-Gate** —
 dieses Tier beweist die *Kette*, nicht Immichs API-Annahmen.
 
+**Test-Standard (gilt ab sofort):** Der tägliche Standard bleibt die billige, offline, CI-fähige,
+deterministische Basis — **L0 bei jeder Änderung; zusätzlich `run-tests.sh` + `run-sim.sh` bei
+änderungen am Wire-Contract** (`convert_to_hex_format`, `/download`, `/sleep`, Provider-Datenpfad,
+alles in `firmware/`). **Der E2E-Lauf ist bewusst KEIN Tages-Standard** (braucht echten Immich +
+`.env`, CI kann ihn nicht fahren; nicht deterministisch wegen `image_order: random`). Er ist das
+manuelle scharfe Werkzeug und wird empfohlen/nachgefragt bei: Änderungen am Wire-Contract, an der
+Bild-Pipeline, an Providern oder am Firmware-Tree — sowie vor Release-Tags (zusätzlich zu L1) und
+bei verdächtigem Feld-Verhalten. **Agents sollen die E2E-Kette bei solchen Änderungen proactive
+empfehlen — und wenn Docker + `.env` verfügbar sind, fahren — auch ohne ausdrückliche Aufforderung.**
+
 ---
 
 ## 6. Kurzer Hand-`curl`-Check (optional, gegen lokal laufende Instanz)

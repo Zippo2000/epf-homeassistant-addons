@@ -50,6 +50,7 @@ defend that bar with a **layered** assurance model, cheapest-first:
 | **L1 â LIVE backend** | the *actual* wire contract holds against a **real** Immich (album resolve, v3 paged `search/metadata`, original download) and the add-on `/download` route end to end, plus (2.4.0) a **real** ComfyUI (built-in graph, named-workflow selection, a real exported graph) | `sh epf-eink-addon/run-live-tests.sh` (opt-in `EPF_LIVE_TESTS=1`, reads git-ignored `.env`); the only tier that can falsify a real-API assumption |
 | **L2 â HA / ingress / gunicorn** | ProxyFix, ingress path, `/health`, port 5000, multi-worker behaviour | covered in L0 (`test_nonfunctional.py`) + the production-image smoke below |
 | **L3 â production-image smoke** | the *shipped* `Dockerfile` (gunicorn, healthcheck, real entrypoint) boots and answers `/health`, `/sleep`, `/download` | build `Dockerfile` + the `curl` checklist in TESTSPEC.md, section 6 |
+| **L2.5 — fully virtualized E2E** (2.14.0) | the *whole chain* on one machine: **real Immich → add-on server → recording proxy → real firmware sketch (sim) → independent Python byte-compare** of the sent frame vs the virtual panel | `sh epf-eink-addon/run-e2e.sh` (needs Docker + the git-ignored `.env`; TESTSPEC §5c, `firmware/README.md`) |
 | **L4 â manual field** | real ESP32, e-paper wear, multi-day stability, real ComfyUI/HA flows | documented in the field handbook; not automatable here (TESTSPEC, section 3) |
 
 **Definition of Done (release gate).** A release is test-complete when:
@@ -65,6 +66,19 @@ defend that bar with a **layered** assurance model, cheapest-first:
 > live Immich run tells us, for example, whether the image source still matches the
 > server's current API. Keep L1 cheap and always skippable so it is *actually* run
 > before every release.
+
+> **Testing standard for day-to-day changes (and the standing E2E recommendation).**
+> The *standard* per change stays the cheap, offline, CI-capable, deterministic tiers:
+> **L0 always; plus `firmware/run-tests.sh` + `firmware/run-sim.sh` whenever wire-contract-
+> adjacent code changes** (`convert_to_hex_format`, `/download`, `/sleep`, the provider data
+> path, anything in `firmware/`). **L2.5 (`run-e2e.sh`) is NOT the daily standard** — it needs
+> the real Immich + `.env` (CI cannot run it) and is non-deterministic (`image_order: random`).
+> It is the sharp manual tool: run it after wire-contract/provider/pipeline changes, before
+> release tags (alongside L1), and whenever field behaviour looks suspicious — it catches
+> integration-only bugs no single tier can see (the 2.14.0 ArduinoJson `:`-in-string bug is
+> the proof case). **Agents: whenever a change touches the wire contract, the image pipeline,
+> the provider layer, or the firmware — or in doubt — proactively recommend (and, when Docker
+> and the `.env` are available, run) the E2E chain, even though the user did not ask for it.**
 
 
 ## Repository layout" 
